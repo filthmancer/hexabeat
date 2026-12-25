@@ -25,7 +25,7 @@
     <script>
         // The audio output. What to play and when is decided in C# (BeatView.razor).
         window.hexabeat = (() => {
-            let ctx, out;
+            let ctx, out, master, volume = 1;
             // Browsers only let sound start from a tap or key press. Safari also stops it after a call or a
             // spell in the background, so every tap makes sure it is running.
             const wake = () => {
@@ -35,12 +35,14 @@
                     ctx = new AudioContext({ latencyHint: "interactive" });
                     // Many notes at once are squashed rather than clipped.
                     out = ctx.createDynamicsCompressor();
-                    out.connect(ctx.destination);
+                    master = ctx.createGain();
+                    master.gain.value = volume;
+                    out.connect(master).connect(ctx.destination);
                 }
                 if (ctx.state !== "running") ctx.resume().catch(() => { });
             };
-            document.addEventListener("click", wake, true);
-            document.addEventListener("keydown", wake, true);
+            // Touches on the board make no clicks, so the lift of the finger counts too.
+            for (const type of ["click", "pointerup", "touchend", "keydown"]) document.addEventListener(type, wake, true);
             return {
                 /** Seconds on the audio clock, or -1 while it is not running. */
                 now: () => ctx && ctx.state === "running" ? ctx.currentTime : -1,
@@ -56,6 +58,63 @@
                     osc.start(at);
                     osc.stop(at + seconds);
                 },
+                /** 0 to 1. */
+                volume: v => {
+                    volume = v;
+                    if (master) master.gain.setTargetAtTime(v, ctx.currentTime, .01);
+                },
+            };
+        })();
+
+        // Pointers and popup placement: what needs the page's own measurements. What a press does is decided in C#.
+        window.hexabeatUi = (() => {
+            const $ = id => document.getElementById(id);
+            // Safari can start a selection or a callout from a long press.
+            const typing = t => t instanceof Element && !!t.closest("input, textarea, select");
+            for (const type of ["selectstart", "contextmenu"]) document.addEventListener(type, e => { if (!typing(e.target)) e.preventDefault(); });
+            // Holding a finger on the grid paints; it must not do anything else.
+            document.addEventListener("touchstart", e => { if (e.target instanceof Element && e.target.closest("#board")) e.preventDefault(); }, { passive: false });
+
+            let placed = null;
+            // Beside the cell, never over it, and always wholly on screen; or just above the tools and their names for a held tool.
+            const place = () => {
+                const box = $("settings"), m = $("board")?.getScreenCTM();
+                if (!placed || !box || !m) return;
+                const stage = box.parentElement.getBoundingClientRect(), gap = 6, namesH = 18;
+                const halfW = m.a * Math.sqrt(3) / 2, halfH = m.a;
+                box.style.setProperty("--tile", 2 * halfW + "px");
+                const w = box.offsetWidth, h = box.offsetHeight;
+                const fitX = x => Math.max(0, Math.min(x, stage.width - w)), fitY = y => Math.max(0, Math.min(y, stage.height - h));
+                let at;
+                if (!placed.cell) {
+                    const tools = $("tools").getBoundingClientRect();
+                    at = [tools.left - stage.left, tools.top - stage.top - namesH - gap - h];
+                } else {
+                    const x = m.e - stage.left + placed.cell[0] * m.a, y = m.f - stage.top + placed.cell[1] * m.a;
+                    // Right or left of the cell from its top, else below or above from its left, slid to stay on screen.
+                    const sides = [[x + halfW + gap, fitY(y - halfH)], [x - halfW - gap - w, fitY(y - halfH)],
+                        [fitX(x - halfW), y + halfH + gap], [fitX(x - halfW), y - halfH - gap - h]];
+                    at = sides.find(([l, t]) => l >= 0 && t >= 0 && l + w <= stage.width && t + h <= stage.height) ?? sides[0];
+                }
+                box.style.left = fitX(at[0]) + "px";
+                box.style.top = fitY(at[1]) + "px";
+            };
+            addEventListener("resize", place);
+            return {
+                /** A point of the page in the board's own units. */
+                boardPoint: (x, y) => {
+                    const p = new DOMPoint(x, y).matrixTransform($("board").getScreenCTM().inverse());
+                    return [p.x, p.y];
+                },
+                /** Sends the rest of a press to one element, however far the pointer strays from it. */
+                capture: (id, pointer) => { try { $(id).setPointerCapture(pointer); } catch { } },
+                placeByCell: (x, y) => { placed = { cell: [x, y] }; place(); },
+                placeByTools: () => { placed = {}; place(); },
+                onKey: view => document.addEventListener("keydown", e => {
+                    if (typing(e.target) || !["Delete", "Backspace", "Escape"].includes(e.key)) return;
+                    e.preventDefault();
+                    view.invokeMethodAsync("Key", e.key);
+                }),
             };
         })();
     </script>

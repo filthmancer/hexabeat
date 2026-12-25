@@ -1,0 +1,21 @@
+@* A 16 by 16 line icon for a button. *@
+<svg viewBox="0 0 16 16" aria-hidden="true" class="icon @(Name == "chevron" ? "chev" : null)">
+    @switch (Name)
+    {
+        case "minus": <path d="M3 8h10" /> break;
+        case "plus": <path d="M8 3v10M3 8h10" /> break;
+        case "cross": <path d="M4 4l8 8M12 4l-8 8" /> break;
+        case "chevron": <path d="M6 3l5 5-5 5" /> break;
+        case "down": <path d="M3.5 6l4.5 4.5L12.5 6" /> break;
+        case "turn": <path d="M12.8 8a4.8 4.8 0 1 1-1.5-3.5" stroke-width="1.8" /><path d="M13.8 2.2v3.4h-3.4z" class="solid" /> break;
+        case "copy": <path d="M7 5.5h5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 12V7A1.5 1.5 0 0 1 7 5.5zM10.5 3.5V3a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H4" stroke-width="1.5" /> break;
+        case "trash": <path d="M2.8 4.5h10.4M6 4.3V2.6h4v1.7M4.2 4.5l.7 9h6.2l.7-9M6.9 7v4M9.1 7v4" stroke-width="1.4" /> break;
+        case "play": <path d="M4 2.5v11l9-5.5z" class="solid" /> break;
+        case "pause": <path d="M4 3h3v10H4zM9 3h3v10H9z" class="solid" /> break;
+        case "more": <circle cx="3" cy="8" r="1.5" class="solid" /><circle cx="8" cy="8" r="1.5" class="solid" /><circle cx="13" cy="8" r="1.5" class="solid" /> break;
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+}

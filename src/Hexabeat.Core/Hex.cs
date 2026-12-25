@@ -16,6 +16,15 @@ public readonly record struct Hex(int Q, int R)
         _ => new(Q + 1, R - 1),
     };
 
+    /// <summary>The way out of this cell that points nearest to another cell, or null if they are the same.</summary>
+    public HexDir? Towards(Hex other)
+    {
+        if (other == this) return null;
+        double q = other.Q - Q, r = other.R - R;
+        double sixths = Math.Atan2(1.5 * r, Math.Sqrt(3) * (q + r / 2)) / (Math.PI / 3);
+        return (HexDir)(((int)Math.Round(sixths) + 6) % 6);
+    }
+
     /// <summary>Steps from the middle of the grid.</summary>
     public int Ring => (Math.Abs(Q) + Math.Abs(R) + Math.Abs(Q + R)) / 2;
 }
