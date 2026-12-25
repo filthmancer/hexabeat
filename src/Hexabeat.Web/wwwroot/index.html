@@ -82,7 +82,7 @@
             const keys = /^([1-9rcx ]|Enter|Escape|Delete|Backspace|Arrow(Up|Down|Left|Right))$/;
 
             let placed = null;
-            // Beside the cell, never over it, and always wholly on screen; or just above the tools and their names for a held tool.
+            // Beside the cell, off it and its direction nodes where there is space, and always wholly on screen; or just above the tools and their names for a held tool.
             const place = () => {
                 const box = $("settings"), m = $("board")?.getScreenCTM();
                 if (!placed || !box || !m) return;
@@ -97,10 +97,15 @@
                     at = [tools.left - stage.left, tools.top - stage.top - namesH - gap - h];
                 } else {
                     const x = m.e - stage.left + placed.cell[0] * m.a, y = m.f - stage.top + placed.cell[1] * m.a;
-                    // Right or left of the cell from its top, else below or above from its left, slid to stay on screen.
-                    const sides = [[x + halfW + gap, fitY(y - halfH)], [x - halfW - gap - w, fitY(y - halfH)],
-                        [fitX(x - halfW), y + halfH + gap], [fitX(x - halfW), y - halfH - gap - h]];
-                    at = sides.find(([l, t]) => l >= 0 && t >= 0 && l + w <= stage.width && t + h <= stage.height) ?? sides[0];
+                    // Room for the cell, and for the ring of cells round it where its direction nodes go.
+                    const roomW = halfW * (placed.nodes ? 3 : 1), roomH = halfH * (placed.nodes ? 2 : 1);
+                    // Right or left from the cell's top, else below or above from its left, slid to stay on screen.
+                    // Whichever covers least of that room, which is none of it if there is space.
+                    const sides = [[x + roomW + gap, y - halfH], [x - roomW - gap - w, y - halfH],
+                        [x - halfW, y + roomH + gap], [x - halfW, y - roomH - gap - h]].map(([l, t]) => [fitX(l), fitY(t)]);
+                    const covers = ([l, t]) => Math.max(0, Math.min(l + w, x + roomW) - Math.max(l, x - roomW))
+                        * Math.max(0, Math.min(t + h, y + roomH) - Math.max(t, y - roomH));
+                    at = sides.reduce((best, side) => covers(side) < covers(best) ? side : best);
                 }
                 box.style.left = fitX(at[0]) + "px";
                 box.style.top = fitY(at[1]) + "px";
@@ -114,7 +119,7 @@
                 },
                 /** Sends the rest of a press to one element, however far the pointer strays from it. */
                 capture: (id, pointer) => { try { $(id).setPointerCapture(pointer); } catch { } },
-                placeByCell: (x, y) => { placed = { cell: [x, y] }; place(); },
+                placeByCell: (x, y, nodes) => { placed = { cell: [x, y], nodes }; place(); },
                 placeByTools: () => { placed = {}; place(); },
                 /** One press, one call: the system's key repeat is ignored. */
                 onKey: view => document.addEventListener("keydown", e => {

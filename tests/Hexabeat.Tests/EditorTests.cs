@@ -67,6 +67,24 @@ public class EditorTests
     }
 
     [Fact]
+    public void Dragging_a_direction_node_leaves_the_ones_it_passes_and_a_tap_on_it_selects_what_is_under()
+    {
+        _editor.Drop(Sine, B);
+        _world.SetEngine(A, new EngineTile(EngineKind.Arrow, new Way[] { new(HexDir.E, 5), new(HexDir.SE, 2) }));
+        Stroke(A);
+        _editor.Press(B, HexDir.E);
+        _editor.Drag(new Hex(0, 1));
+        _editor.Drag(new Hex(-1, 1));
+        _editor.Release();
+        Assert.Equal(new Way[] { new(HexDir.SW, 5), new(HexDir.SE, 2) }, _world.Engines[A].Ways);
+        Assert.Equal(A, _editor.Selected?.At);
+
+        _editor.Press(B, HexDir.E);
+        _editor.Release();
+        Assert.Equal(new Selection(B, Layer.Sound), _editor.Selected);
+    }
+
+    [Fact]
     public void Copying_takes_up_the_tool_with_the_same_settings()
     {
         _editor.Drop(Sine, A);

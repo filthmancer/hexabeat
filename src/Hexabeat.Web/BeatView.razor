@@ -22,11 +22,11 @@
                 <div class="help" id="help">
                     <h2>How to play</h2>
                     <ul>
-                        <li>Emitters send signals across the grid. A signal landing on a sound plays it. A cell can hold one of each.</li>
-                        <li>Tap a tool, then a cell, or drag it there. Drag to paint sounds, or from a new emitter to aim it. Tap an item with its own tool to remove it.</li>
-                        <li>Put the tool down to select. Tap an item for its settings, tap again for the other one on its cell, drag to move it.</li>
+                        <li>Emitters send signals across the grid, and they turn back at its sides. Arrows send them another way. A signal landing on a sound plays it.</li>
+                        <li>Tap a tool, then a cell, or drag it there. Drag to paint sounds, or from a new emitter or arrow to aim it. Tap an item with its own tool to remove it.</li>
+                        <li>Put the tool down to select. Tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions.</li>
                         <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
-                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 and 2 are the tools, X the trash, R turns, C copies, Delete deletes, Space plays, Esc backs out.</li>
+                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 3 are the tools, X the trash, R turns, C copies, Delete deletes, Space plays, Esc backs out.</li>
                     </ul>
                 </div>
             }
@@ -56,7 +56,7 @@
                     }
                     @if (_world.Engines.TryGetValue(cell, out var engine))
                     {
-                        <EngineIcon Kind="engine.Kind" Dir="engine.Dir" />
+                        <EngineIcon Tile="engine" />
                     }
                 </g>
             }
@@ -64,6 +64,26 @@
             @if (_editor.Selected is { } sel)
             {
                 <polygon points="@(sel.Layer == Layer.Sound ? CellPoints : MiddlePoints)" transform="@HexShape.Translate(sel.At)" class="sel-ring" />
+            }
+            @* Its directions, as nodes to drag, like the vision nodes in Cloak and Adder's editor. *@
+            @if (_editor.Directed is { } directed && _world.Engines.TryGetValue(directed, out var facing))
+            {
+                @foreach (var way in facing.Ways)
+                {
+                    var (x, y) = NodeAt(directed, way.Dir);
+                    <line x1="@Invariant(HexShape.X(directed))" y1="@Invariant(HexShape.Y(directed))" x2="@Invariant(x)" y2="@Invariant(y)" class="dir-line" />
+                }
+                @foreach (var way in facing.Ways)
+                {
+                    var (x, y) = NodeAt(directed, way.Dir);
+                    <g transform="translate(@Invariant(x) @Invariant(y))">
+                        <circle r=".38" class="dir-node" />
+                        @if (facing.Ways.Count > 1)
+                        {
+                            @((MarkupString)$"<text y='.18' class='dir-weight'>{way.Weight}</text>")
+                        }
+                    </g>
+                }
             }
             @if (_cursor is { } cursor)
             {
@@ -138,7 +158,7 @@
                     <span class="dock-name">Engine</span>
                     @foreach (var kind in Enum.GetValues<EngineKind>())
                     {
-                        @ToolButton(new EngineTool(kind), kind.ToString(), @<svg viewBox="-.7 -.7 1.4 1.4"><EngineIcon Kind="kind" Dir="_editor.Brush(kind).Dir" /></svg>)
+                        @ToolButton(new EngineTool(kind), kind.ToString(), @<svg viewBox="-.7 -.7 1.4 1.4"><EngineIcon Tile="_editor.Brush(kind)" /></svg>)
                     }
                 </div>
                 <div class="dock-box" role="group" aria-label="Sounds">
@@ -237,15 +257,46 @@
     private static string Invariant(double d) => FormattableString.Invariant($"{d:0.###}");
     private static string Beats(int steps) => FormattableString.Invariant($"{steps / (double)World.StepsPerBeat:0.#}");
 
+    private static string NameOf(HexDir dir) => Directions.First(d => d.Dir == dir).Name;
     private string NameOf(Selection s) => s.Layer == Layer.Engine ? _world.Engines[s.At].Kind.ToString() : _world.Sounds[s.At].Sound.Name;
 
     // ---------- Settings popups ----------
 
-    private RenderFragment EngineFields(EngineTile tile, Action<EngineTile> set) => __builder =>
+    private RenderFragment EngineFields(EngineTile tile, Action<EngineTile> set) => tile.Kind switch
+    {
+        EngineKind.Arrow => ArrowFields(tile, set),
+        _ => EmitterFields(tile, set),
+    };
+
+    /// <summary>A row for each direction: turn it, its share, its weight, remove it.</summary>
+    private RenderFragment ArrowFields(EngineTile tile, Action<EngineTile> set) => __builder =>
+    {
+        @for (int i = 0; i < tile.Ways.Count; i++)
+        {
+            var way = tile.Ways[i];
+            string name = NameOf(way.Dir);
+            <div class="way" @key="i">
+                <button type="button" class="sq" disabled="@(tile.FreeAfter(way.Dir) is null)" aria-label="@name, turn to the next free direction" title="Turn this direction"
+                        @onclick="() => { if (tile.FreeAfter(way.Dir) is { } to) set(tile.Aimed(way.Dir, to)); }">
+                    <svg viewBox="-.7 -.7 1.4 1.4"><EngineIcon Tile="new(EngineKind.Arrow, way.Dir)" /></svg>
+                </button>
+                <NumberField Label="@($"Weight, {name.ToLowerInvariant()}")" Value="way.Weight" Min="1" Max="Way.MaxWeight" Changed="v => set(tile.WithWeight(way.Dir, v))">
+                    <LabelContent>@Math.Round(100.0 * way.Weight / tile.TotalWeight, MidpointRounding.AwayFromZero)%</LabelContent>
+                </NumberField>
+                <button type="button" class="sq" disabled="@(tile.Ways.Count == 1)" aria-label="Remove @name.ToLowerInvariant()" title="Remove this direction" @onclick="() => set(tile.WithoutWay(way.Dir))"><Icon Name="cross" /></button>
+            </div>
+        }
+        @if (tile.Ways.Count < EngineTile.MaxWays)
+        {
+            <button type="button" class="add-way" @onclick="() => set(tile.WithWay())"><Icon Name="plus" /> Add direction</button>
+        }
+    };
+
+    private RenderFragment EmitterFields(EngineTile tile, Action<EngineTile> set) => __builder =>
     {
         <label>
             Direction
-            <select value="@tile.Dir" @onchange="e => set(tile with { Dir = Enum.Parse<HexDir>((string)e.Value!) })">
+            <select value="@tile.Dir" @onchange="e => set(tile.Aimed(tile.Dir, Enum.Parse<HexDir>((string)e.Value!)))">
                 @foreach (var (dir, name) in Directions)
                 {
                     <option value="@dir">@name</option>
@@ -276,13 +327,12 @@
     {
         if (_editor.Tool is EngineTool { Kind: var kind })
         {
-            var brush = _editor.Brush(kind);
-            _editor.SetBrush(brush with { Dir = brush.Dir.Clockwise() });
+            _editor.SetBrush(_editor.Brush(kind).Turned());
             return;
         }
         if (_editor.Selected is { Layer: Layer.Engine, At: var at } && _world.Engines.TryGetValue(at, out var tile))
         {
-            _world.SetEngine(at, tile with { Dir = tile.Dir.Clockwise() });
+            _world.SetEngine(at, tile.Turned());
         }
     }
 
@@ -385,10 +435,31 @@
 
     // ---------- The board ----------
 
-    private Hex CellUnder(PointerEventArgs e)
+    private (double X, double Y) PointUnder(PointerEventArgs e)
     {
         var p = _js.Invoke<double[]>("hexabeatUi.boardPoint", e.ClientX, e.ClientY);
-        return HexShape.CellAt(p[0], p[1]);
+        return (p[0], p[1]);
+    }
+
+    private Hex CellUnder(PointerEventArgs e)
+    {
+        var (x, y) = PointUnder(e);
+        return HexShape.CellAt(x, y);
+    }
+
+    private (double X, double Y) NodeAt(Hex cell, HexDir dir) => HexShape.Node(cell, dir, !_world.Contains(cell.Step(dir)));
+
+    /// <summary>The direction whose node is at a point: anywhere on the cell it points to, or close by the node.</summary>
+    private HexDir? NodeUnder(double x, double y)
+    {
+        if (_editor.Directed is not { } at || !_world.Engines.TryGetValue(at, out var tile)) return null;
+        var cell = HexShape.CellAt(x, y);
+        foreach (var way in tile.Ways)
+        {
+            var node = NodeAt(at, way.Dir);
+            if (at.Step(way.Dir) == cell || double.Hypot(node.X - x, node.Y - y) < .5) return way.Dir;
+        }
+        return null;
     }
 
     private void BoardDown(PointerEventArgs e)
@@ -398,7 +469,8 @@
         _js.InvokeVoid("hexabeatUi.capture", "board", e.PointerId);
         _pressing = true;
         _cursor = null;
-        _editor.Press(CellUnder(e));
+        var (x, y) = PointUnder(e);
+        _editor.Press(HexShape.CellAt(x, y), NodeUnder(x, y));
     }
 
     private void BoardMove(PointerEventArgs e)
@@ -520,12 +592,15 @@
     {
         // It stays put while its item is dragged, and catches up when that is let go.
         if (_editor.Moving) return;
-        object? what = ShowsSelected is { } sel ? (sel, _editor.SettingsOpen) : ShowsBrush ? _editor.Tool : null;
+        object? what = ShowsSelected is { } sel ? (sel, _editor.SettingsOpen, WaysOf(sel)) : ShowsBrush ? _editor.Tool : null;
         if (Equals(what, _placedFor)) return;
         _placedFor = what;
-        if (ShowsSelected is { At: var at }) _js.InvokeVoid("hexabeatUi.placeByCell", HexShape.X(at), HexShape.Y(at));
+        if (ShowsSelected is { At: var at }) _js.InvokeVoid("hexabeatUi.placeByCell", HexShape.X(at), HexShape.Y(at), _editor.Directed is not null);
         else if (what is not null) _js.InvokeVoid("hexabeatUi.placeByTools");
     }
+
+    /// <summary>How many directions a selection has, which the height of its popup goes by.</summary>
+    private int WaysOf(Selection sel) => sel.Layer == Layer.Engine ? _world.Engines[sel.At].Ways.Count : 0;
 
     private async Task RunClock()
     {

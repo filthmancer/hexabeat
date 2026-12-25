@@ -1,18 +1,72 @@
 namespace Hexabeat.Core;
 
-public enum EngineKind { Emitter }
+public enum EngineKind { Emitter, Arrow }
 
-/// <summary>An engine item on a cell, the way it faces and when it goes off.</summary>
+/// <summary>A direction an engine item can send a signal, and how likely it is next to the item's others.</summary>
+public readonly record struct Way(HexDir Dir, int Weight = 1)
+{
+    public const int MaxWeight = 9;
+}
+
+/// <summary>An engine item on a cell, the ways it faces and, for an emitter, when it goes off.</summary>
+/// <param name="Ways">At least one, each in its own direction. Only an arrow can have more than one.</param>
 /// <param name="Every">Steps from one signal to the next.</param>
 /// <param name="Offset">Steps into each round that the signal goes out: 0 up to, not including, <paramref name="Every"/>.</param>
-public sealed record EngineTile(EngineKind Kind, HexDir Dir = HexDir.E, int Every = EngineTile.DefaultEvery, int Offset = 0)
+public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Every = EngineTile.DefaultEvery, int Offset = 0)
 {
     public const int DefaultEvery = 4 * World.StepsPerBeat, MaxEvery = 16 * World.StepsPerBeat;
+    public const int MaxWays = 6;
+
+    public EngineTile(EngineKind kind, HexDir dir = HexDir.E, int Every = DefaultEvery, int Offset = 0)
+        : this(kind, new[] { new Way(dir) }, Every, Offset) { }
+
+    public HexDir Dir => Ways[0].Dir;
+    public int TotalWeight => Ways.Sum(w => w.Weight);
 
     public bool EmitsOn(int step) => step % Every == Offset;
 
     /// <summary>The same tile with another <see cref="Every"/>, its offset brought within the new round.</summary>
     public EngineTile WithEvery(int every) => this with { Every = every, Offset = Math.Min(Offset, every - 1) };
+
+    /// <summary>One way pointed somewhere else. A way already pointing there swaps with it.</summary>
+    public EngineTile Aimed(HexDir from, HexDir to) => this with
+    {
+        Ways = Ways.Select(w => w.Dir == from ? w with { Dir = to } : w.Dir == to ? w with { Dir = from } : w).ToArray(),
+    };
+
+    /// <summary>Every way turned a sixth clockwise.</summary>
+    public EngineTile Turned() => this with { Ways = Ways.Select(w => w with { Dir = w.Dir.Clockwise() }).ToArray() };
+
+    /// <summary>The first direction clockwise from this one with no way in it, or null if all six are taken.</summary>
+    public HexDir? FreeAfter(HexDir dir)
+    {
+        for (var d = dir.Clockwise(); d != dir; d = d.Clockwise())
+        {
+            if (Ways.All(w => w.Dir != d)) return d;
+        }
+        return null;
+    }
+
+    /// <summary>With one more way, in the next free direction clockwise from the last one.</summary>
+    public EngineTile WithWay() => FreeAfter(Ways[^1].Dir) is { } dir ? this with { Ways = Ways.Append(new Way(dir)).ToArray() } : this;
+
+    /// <summary>With one way fewer. The last one stays.</summary>
+    public EngineTile WithoutWay(HexDir dir) => Ways.Count > 1 ? this with { Ways = Ways.Where(w => w.Dir != dir).ToArray() } : this;
+
+    public EngineTile WithWeight(HexDir dir, int weight) =>
+        this with { Ways = Ways.Select(w => w.Dir == dir ? w with { Weight = weight } : w).ToArray() };
+
+    /// <summary>One of the ways at random, by weight.</summary>
+    public HexDir Choose(Random random)
+    {
+        if (Ways.Count == 1) return Dir;
+        int roll = random.Next(TotalWeight);
+        foreach (var way in Ways)
+        {
+            if ((roll -= way.Weight) < 0) return way.Dir;
+        }
+        return Dir;
+    }
 }
 
 /// <summary>A sound item. How it looks on the board is the <c>.sound-{Id}</c> rule in app.css.</summary>

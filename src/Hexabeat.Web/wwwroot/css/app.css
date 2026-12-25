@@ -63,8 +63,12 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 
 .stage { position: relative; flex: 1 1 auto; min-height: 0; }
 /* The grid stops above the footer boxes and their names, so they never cover it. */
-#board { display: block; width: 100%; height: calc(100% - 62px); touch-action: none; cursor: crosshair; }
+#board { display: block; width: 100%; height: calc(100% - 62px); touch-action: none; cursor: crosshair; overflow: visible; }
 .sel-ring { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
+/* An engine item's directions: a node to drag for each. */
+.dir-line { stroke: var(--accent); stroke-width: .09; stroke-dasharray: .2 .17; opacity: .8; pointer-events: none; }
+.dir-node { fill: var(--accent); stroke: var(--void); stroke-width: .1; cursor: grab; }
+.dir-weight { font: 600 .5px var(--mono); fill: var(--void); text-anchor: middle; pointer-events: none; }
 .cursor { fill: none; stroke: #fff; stroke-width: .08; stroke-dasharray: .16 .12; pointer-events: none; }
 .drop { fill: rgba(255,255,255,.18); stroke: #fff; stroke-width: .08; pointer-events: none; }
 .floor { fill: var(--floor); }
@@ -122,6 +126,15 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .pop-body { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
 .pop label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--text-dim); }
 .pop select { width: 100%; height: 30px; padding: 0 6px; font-size: 12px; }
+/* An arrow's directions. */
+.way { display: flex; align-items: center; gap: 6px; }
+.way .sq { width: 30px; height: 30px; }
+.way .sq > svg { width: 18px; height: 18px; }
+.way .sq > .icon { width: 12px; height: 12px; }
+.way .num { flex: 1; gap: 4px; }
+.pop.open:has(.way) { width: max(204px, calc(var(--tile, 32px) * 4)); }
+.add-way { display: flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 8px; font-size: 12px; }
+.add-way .icon { width: 10px; height: 10px; }
 .hint { margin: 0; font-size: 12px; line-height: 1.35; color: var(--text-dim); }
 
 /* A number: a label beside two flush buttons, minus and plus, with the value over the seam. */

@@ -1,16 +1,24 @@
 @* An engine item's icon, drawn round the origin to sit in the middle of a cell. The same on the board and in its panel. *@
-@switch (Kind)
+@switch (Tile.Kind)
 {
     case EngineKind.Emitter:
-        <g class="engine" transform="rotate(@Dir.Angle())">
+        <g class="engine" transform="rotate(@Tile.Dir.Angle())">
             <circle cx="-.12" r=".2" class="engine-core" />
             <path d="M-.12 -.4A.4 .4 0 1 0 -.12 .4" class="engine-line" />
             <path d="M.2 -.24L.46 0L.2 .24" class="engine-line" />
         </g>
         break;
+    case EngineKind.Arrow:
+        @* One way is an arrow right across the cell; more point out from the middle. *@
+        <g class="engine">
+            @foreach (var way in Tile.Ways)
+            {
+                <path d="@(Tile.Ways.Count == 1 ? "M-.46 0H.46M.2 -.26L.46 0L.2 .26" : "M.14 0H.55M.42 -.12L.55 0L.42 .12")" transform="rotate(@way.Dir.Angle())" class="engine-line" />
+            }
+        </g>
+        break;
 }
 
 @code {
-    [Parameter, EditorRequired] public EngineKind Kind { get; set; }
-    [Parameter] public HexDir Dir { get; set; }
+    [Parameter, EditorRequired] public EngineTile Tile { get; set; } = null!;
 }

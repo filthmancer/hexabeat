@@ -33,6 +33,8 @@ public static class HexDirExtensions
 {
     public static HexDir Clockwise(this HexDir d) => (HexDir)(((int)d + 1) % 6);
 
+    public static HexDir Opposite(this HexDir d) => (HexDir)(((int)d + 3) % 6);
+
     /// <summary>Degrees clockwise from east.</summary>
     public static int Angle(this HexDir d) => (int)d * 60;
 }

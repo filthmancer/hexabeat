@@ -7,13 +7,15 @@ A cell can hold one **Engine** item, the icon in its middle, and one **Sound**, 
 Placing and editing work as in Cloak and Adder's room editor:
 
 - **Place:** tap a tool at the bottom, then a cell, or drag the tool onto a cell. Tapping a cell that already has that item
-  removes it. Drag to paint more sounds, or to go on removing them. Drag from a newly placed emitter to aim it.
+  removes it. Drag to paint more sounds, or to go on removing them. Drag from a newly placed emitter or arrow to aim it.
 - **Tool settings:** a held tool's popup sets what new items get. Tap the tool again to hide or show it. The **X** puts the tool down.
 - **Select:** with no tool held, tap an item. Tap again for the other item on the same cell. Drag a selected item to move it.
-- **Item settings:** a selected item's popup has buttons for its settings, copy (paint more like it) and delete. Emitters also have
+- **Item settings:** a selected item's popup has buttons for its settings, copy (paint more like it) and delete. Engine items also have
   one that turns them a sixth clockwise.
+- **Direction nodes:** a selected engine item shows each of its directions as a yellow node on the next cell that way, or on its own
+  side if the grid ends there. Drag a node to change that direction. Two that meet swap places.
 - **Trash:** deletes the selected item, or with none selected clears every cell you tap or drag over.
-- **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 and 2 pick the tools,
+- **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 3 pick the tools,
   X the trash. R turns, C copies, Delete deletes, Space plays and pauses. Esc closes a popup, then puts down the tool or selection.
 - **i** shows how to play. **⋯** has the global settings (tempo, volume, motion), which are saved on the device.
 
@@ -24,11 +26,14 @@ The items:
 
 - **Emitter** (engine): sends out a signal every so many beats (**Every**, half a beat to 16, default 4) starting from its **First beat**,
   in steps of half a beat. Every 2 from beat 2 is the backbeat. All emitters count from the same beat 1, and the beat now playing
-  shows above the play button. The signal starts on the emitter's own cell and steps one cell at a time the way the arrow points,
-  until it leaves the grid.
+  shows above the play button. The signal starts on the emitter's own cell and steps one cell at a time the way it points.
+- **Arrow** (engine): sends a signal that lands on it off in a new direction. It has one to six directions, each with a **weight** from 1 to 9,
+  and every signal takes one at random by weight.
 - **Sine** (sound): a sine tone at 440 Hz, with a **Pitch** of -12 to +12 semitones for each tile.
 - A signal landing on a cell with a sound plays it, on that step. That includes the emitter's own cell.
   Signals pass through each other and through emitters.
+- At the sides of the grid a signal turns back the way it came on the next step. Signals from one emitter that end up on the same cell
+  going the same way become one. Changing, moving or removing an emitter takes back the signals it sent.
 - Two steps make a beat, so at 120 bpm a step is 250 ms.
 
 Browsers only allow sound after a tap, so the clock starts with your first tap on the page.

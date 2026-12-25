@@ -12,7 +12,7 @@ public class WorldTests
     [InlineData(HexDir.W)]
     [InlineData(HexDir.NW)]
     [InlineData(HexDir.NE)]
-    public void A_pulse_steps_one_way_until_it_leaves_the_grid(HexDir dir)
+    public void A_pulse_steps_one_way_and_turns_back_at_the_side(HexDir dir)
     {
         var world = new World(3);
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, dir));
@@ -23,7 +23,47 @@ public class WorldTests
             Assert.Equal(expected, Assert.Single(world.Advance().Pulses).At);
             expected = expected.Step(dir);
         }
+        Assert.Equal(new Hex(0, 0).Step(dir).Step(dir), Assert.Single(world.Advance().Pulses).At);
+    }
+
+    [Fact]
+    public void Reflected_pulses_do_not_pile_up_and_go_with_their_emitter()
+    {
+        var world = new World(3);
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 1));
+        world.SetEngine(new Hex(2, 0), new EngineTile(EngineKind.Arrow, Enum.GetValues<HexDir>().Select(d => new Way(d)).ToArray()));
+        for (int i = 0; i < 2000; i++) Assert.True(world.Advance().Pulses.Count <= 6 * world.Cells.Count);
+        world.RemoveEngine(new Hex(0, 0));
         Assert.Empty(world.Advance().Pulses);
+    }
+
+    [Fact]
+    public void An_arrow_sends_a_pulse_its_way_on_the_next_step()
+    {
+        var world = new World(3);
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter));
+        world.SetEngine(new Hex(1, 0), new EngineTile(EngineKind.Arrow, HexDir.SW));
+        var path = Enumerable.Range(0, 4).Select(_ => Assert.Single(world.Advance().Pulses).At);
+        Assert.Equal(new Hex[] { new(0, 0), new(1, 0), new(0, 1), new(-1, 2) }, path);
+    }
+
+    [Fact]
+    public void An_arrow_chooses_by_weight()
+    {
+        var tile = new EngineTile(EngineKind.Arrow).WithWay().WithWeight(HexDir.E, 3);
+        var random = new Random(1);
+        int east = Enumerable.Range(0, 4000).Count(_ => tile.Choose(random) == HexDir.E);
+        Assert.InRange(east, 2850, 3150);
+    }
+
+    [Fact]
+    public void An_arrow_has_one_to_six_directions_all_different()
+    {
+        var tile = new EngineTile(EngineKind.Arrow, HexDir.NW);
+        Assert.Same(tile, tile.WithoutWay(HexDir.NW));
+        for (int i = 0; i < 8; i++) tile = tile.WithWay();
+        Assert.Equal(6, tile.Ways.Select(w => w.Dir).Distinct().Count());
+        Assert.Equal(6, tile.Ways.Count);
     }
 
     [Fact]
@@ -35,7 +75,8 @@ public class WorldTests
 
         var hits = Enumerable.Range(0, EngineTile.DefaultEvery + 3).Select(_ => world.Advance())
             .Where(f => f.Hits.Count > 0).Select(f => f.Step);
-        Assert.Equal(new[] { 2, EngineTile.DefaultEvery + 2 }, hits);
+        // There, back from the side, and the next pulse.
+        Assert.Equal(new[] { 2, 4, EngineTile.DefaultEvery + 2 }, hits);
     }
 
     [Fact]

@@ -3,7 +3,7 @@
 @implements IDisposable
 
 <div class="num">
-    <span>@Label</span>
+    <span>@(LabelContent ?? (@<text>@Label</text>))</span>
     <div class="stepper" role="group" aria-label="@Label">
         @StepButton(-1, "dec", "minus", "Lower", Value <= Min)
         @StepButton(1, "inc", "plus", "Raise", Value >= Max)
@@ -17,6 +17,8 @@
     [Parameter, EditorRequired] public int Min { get; set; }
     [Parameter, EditorRequired] public int Max { get; set; }
     [Parameter, EditorRequired] public EventCallback<int> Changed { get; set; }
+    /// <summary>What to show in place of the label, which is still read out.</summary>
+    [Parameter] public RenderFragment? LabelContent { get; set; }
     /// <summary>The value as shown, if not the plain number.</summary>
     [Parameter] public string? Shown { get; set; }
 

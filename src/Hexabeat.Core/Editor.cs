@@ -29,8 +29,13 @@ public sealed class Editor
     private Hex? _last;
     /// <summary>The press removed what the tool places, so the drag goes on removing it.</summary>
     private bool _erasing;
-    /// <summary>The engine item just placed, which the rest of the drag turns to face the pointer.</summary>
-    private Hex? _aiming;
+    /// <summary>
+    /// The way of an engine item that the drag points at the pointer: the item as it was at the press, which of its
+    /// ways, and where that points now.
+    /// </summary>
+    private (Hex At, EngineTile Was, HexDir Way, HexDir Now)? _aim;
+    /// <summary>The cell under a pressed direction node: letting go without dragging selects what is on it.</summary>
+    private Hex? _under;
     /// <summary>The press was on the selection's own cell: letting go without dragging selects the next item there.</summary>
     private bool _cycle;
 
@@ -47,6 +52,9 @@ public sealed class Editor
 
     /// <summary>The selection was last dragged to a cell that already holds one of its layer, so it stayed behind.</summary>
     public bool Blocked { get; private set; }
+
+    /// <summary>The engine item whose directions show as nodes: the selected one, or the one being aimed as it is placed.</summary>
+    public Hex? Directed => _aim?.At ?? (Tool is null && Selected is { Layer: Layer.Engine } s ? s.At : null);
 
     /// <summary>What a tool places, with the settings new ones get.</summary>
     public EngineTile Brush(EngineKind kind) => _engineBrushes[kind];
@@ -77,12 +85,21 @@ public sealed class Editor
     }
 
     /// <summary>A press on the board. Null is a press off the grid.</summary>
-    public void Press(Hex? cell)
+    /// <param name="node">The selected engine item's direction node under the press, which goes before anything else there.</param>
+    public void Press(Hex? cell, HexDir? node = null)
     {
         Release(cancelled: true);
         _pressed = true;
         Blocked = false;
         _last = cell;
+        if (node is { } way && Tool is null && Selected is { Layer: Layer.Engine } sel && _world.Engines.TryGetValue(sel.At, out var tile))
+        {
+            _aim = (sel.At, tile, way, way);
+            // The node of a cell on the side is partly over the cell itself.
+            if (cell == sel.At) _cycle = true;
+            else _under = cell;
+            return;
+        }
         if (cell is not { } at || !_world.Contains(at))
         {
             if (Tool is null) Selected = null;
@@ -106,7 +123,7 @@ public sealed class Editor
         else
         {
             Apply(tool, at);
-            if (tool is EngineTool) _aiming = at;
+            if (tool is EngineTool t) _aim = (at, Brush(t.Kind), Brush(t.Kind).Dir, Brush(t.Kind).Dir);
         }
     }
 
@@ -116,13 +133,16 @@ public sealed class Editor
         if (!_pressed || cell == _last) return false;
         _last = cell;
         _cycle = Blocked = false;
+        _under = null;
         if (cell is not { } at) return false;
 
         // Aiming works from off the grid too, or an emitter at the edge could not be aimed out of it.
-        if (_aiming is { } from)
+        if (_aim is { } aim)
         {
-            if (from.Towards(at) is not { } dir || !_world.Engines.TryGetValue(from, out var tile)) return false;
-            _world.SetEngine(from, tile with { Dir = dir });
+            if (aim.At.Towards(at) is not { } dir || dir == aim.Now || !_world.Engines.ContainsKey(aim.At)) return false;
+            // Always from how it was at the press, so ways the drag passes over go back to their places.
+            _world.SetEngine(aim.At, aim.Was.Aimed(aim.Way, dir));
+            _aim = aim with { Now = dir };
             return true;
         }
         if (!_world.Contains(at)) return false;
@@ -143,8 +163,10 @@ public sealed class Editor
             var items = ItemsAt(sel.At);
             Selected = items.Count == 0 ? null : items[(items.IndexOf(sel) + 1) % items.Count];
         }
+        if (_under is { } under && !cancelled && ItemsAt(under).FirstOrDefault() is { } item) Selected = item;
         _pressed = _erasing = _cycle = Moving = false;
-        _last = _aiming = null;
+        _last = _under = null;
+        _aim = null;
     }
 
     /// <summary>A tool dragged from its panel onto a cell. The new item is selected.</summary>

@@ -22,6 +22,17 @@ public static class HexShape
         return new((int)rq, (int)rr);
     }
 
+    /// <summary>
+    /// Where a direction's node goes: the middle of the next cell that way, or if the grid ends there, the side of
+    /// the cell itself, so it is never off the screen.
+    /// </summary>
+    public static (double X, double Y) Node(Hex cell, HexDir dir, bool atEdge)
+    {
+        var next = cell.Step(dir);
+        double far = atEdge ? .5 : 1;
+        return (X(cell) + far * (X(next) - X(cell)), Y(cell) + far * (Y(next) - Y(cell)));
+    }
+
     public static string Translate(Hex cell) => FormattableString.Invariant($"translate({X(cell):0.####} {Y(cell):0.####})");
 
     /// <summary>A hexagon's points for a polygon, starting from the top corner.</summary>

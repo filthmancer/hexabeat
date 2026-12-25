@@ -1,7 +1,9 @@
 namespace Hexabeat.Core;
 
 /// <summary>A signal on its way across the grid.</summary>
-public sealed record Pulse(int Id, Hex At, HexDir Dir);
+/// <param name="Dir">The way it leaves its cell on the next step, unless that is off the grid.</param>
+/// <param name="From">The emitter it came from.</param>
+public sealed record Pulse(int Id, Hex At, HexDir Dir, Hex From);
 
 /// <summary>A sound set off by a pulse landing on its cell.</summary>
 public sealed record Hit(Hex At, SoundTile Tile);
@@ -23,10 +25,13 @@ public sealed class World
     private List<Pulse> _pulses = new();
     private int _nextStep;
     private int _nextPulseId;
+    private readonly Random _random;
 
     /// <param name="radius">Rings of cells round the middle one.</param>
-    public World(int radius)
+    /// <param name="random">What arrows choose with.</param>
+    public World(int radius, Random? random = null)
     {
+        _random = random ?? new Random();
         Radius = radius;
         Cells = (from r in Enumerable.Range(-radius, 2 * radius + 1)
                  from q in Enumerable.Range(-radius, 2 * radius + 1)
@@ -43,10 +48,15 @@ public sealed class World
 
     public bool Contains(Hex cell) => cell.Ring <= Radius;
 
-    /// <summary>Puts an engine item on a cell, in place of any there already.</summary>
+    /// <summary>
+    /// Puts an engine item on a cell, in place of any there already. Signals never leave the grid by themselves, so
+    /// changing or removing an emitter takes back the ones it sent.
+    /// </summary>
     public void SetEngine(Hex cell, EngineTile tile)
     {
-        if (Contains(cell)) _engines[cell] = tile;
+        if (!Contains(cell)) return;
+        RemoveEngine(cell);
+        _engines[cell] = tile;
     }
 
     /// <summary>Puts a sound on a cell, in place of any there already.</summary>
@@ -55,26 +65,46 @@ public sealed class World
         if (Contains(cell)) _sounds[cell] = tile;
     }
 
-    public bool RemoveEngine(Hex cell) => _engines.Remove(cell);
+    public bool RemoveEngine(Hex cell)
+    {
+        _pulses.RemoveAll(p => p.From == cell);
+        return _engines.Remove(cell);
+    }
+
     public bool RemoveSound(Hex cell) => _sounds.Remove(cell);
 
     /// <summary>
-    /// One step: every pulse moves a cell and is gone if that takes it off the grid, emitters whose turn it is
-    /// start a pulse on their own cell, then each cell with a pulse on it sets off its sound, once however many
-    /// pulses landed there.
+    /// One step: every pulse moves a cell, or back the way it came if that would take it off the grid, and emitters
+    /// whose turn it is start a pulse on their own cell. Pulses on an arrow are pointed one of its ways. Then each cell
+    /// with a pulse on it sets off its sound, once however many pulses landed there.
     /// </summary>
     public Frame Advance()
     {
         int step = _nextStep++;
-        var pulses = _pulses.Select(p => p with { At = p.At.Step(p.Dir) }).Where(p => Contains(p.At)).ToList();
+        var pulses = _pulses.Select(Move).Where(p => Contains(p.At)).ToList();
         foreach (var (cell, tile) in _engines)
         {
-            if (tile.Kind == EngineKind.Emitter && tile.EmitsOn(step)) pulses.Add(new Pulse(_nextPulseId++, cell, tile.Dir));
+            if (tile.Kind == EngineKind.Emitter && tile.EmitsOn(step)) pulses.Add(new Pulse(_nextPulseId++, cell, tile.Dir, cell));
         }
+        for (int i = 0; i < pulses.Count; i++)
+        {
+            if (_engines.TryGetValue(pulses[i].At, out var tile) && tile.Kind == EngineKind.Arrow)
+                pulses[i] = pulses[i] with { Dir = tile.Choose(_random) };
+        }
+        // Two pulses from one emitter on the same cell going the same way sound as one, so they become one.
+        // It is also what stops reflected pulses piling up without end.
+        pulses = pulses.DistinctBy(p => (p.At, p.Dir, p.From)).ToList();
         _pulses = pulses;
 
         var hits = pulses.Select(p => p.At).Distinct()
             .Where(_sounds.ContainsKey).Select(at => new Hit(at, _sounds[at])).ToList();
-        return new Frame(step, pulses, hits);
+        // A copy, as taking an emitter away changes the list.
+        return new Frame(step, pulses.ToArray(), hits);
+    }
+
+    private Pulse Move(Pulse p)
+    {
+        var dir = Contains(p.At.Step(p.Dir)) ? p.Dir : p.Dir.Opposite();
+        return p with { At = p.At.Step(dir), Dir = dir };
     }
 }
