@@ -1,100 +1,205 @@
 @implements IDisposable
 @inject IJSRuntime JS
 
-<div class="app">
+<div class="app @(_settings.Motion ? null : "still")">
     <header>
         <h1>Hexabeat</h1>
-        <label class="tempo">
-            <input type="range" min="60" max="200" step="5" value="@_bpm" @oninput="OnTempo" aria-label="Tempo" />
-            <span>@_bpm bpm</span>
-        </label>
-        <button class="play" @onclick="TogglePlay" aria-label="@(_playing ? "Pause" : "Play")">
-            <svg viewBox="0 0 24 24"><path d="@(_playing ? "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" : "M8 5l11 7-11 7z")" /></svg>
-        </button>
+        <span class="menu">
+            <button type="button" class="sq" @onclick="() => { _helpOpen = !_helpOpen; _menuOpen = false; }" aria-label="How to play" title="How to play" aria-expanded="@Bool(_helpOpen)" aria-controls="help">
+                <Icon Name="info" />
+            </button>
+            <button type="button" class="sq" @onclick="() => { _menuOpen = !_menuOpen; _helpOpen = false; }" aria-label="Settings" aria-haspopup="true" aria-expanded="@Bool(_menuOpen)">
+                <Icon Name="more" />
+            </button>
+            @if (_menuOpen)
+            {
+                <div class="menu-backdrop" @onclick="() => _menuOpen = false"></div>
+                @MenuList
+            }
+            @if (_helpOpen)
+            {
+                <div class="menu-backdrop" @onclick="() => _helpOpen = false"></div>
+                <div class="help" id="help">
+                    <h2>How to play</h2>
+                    <ul>
+                        <li>Emitters send signals across the grid. A signal landing on a sound plays it. A cell can hold one of each.</li>
+                        <li>Tap a tool, then a cell, or drag it there. Drag to paint sounds, or from a new emitter to aim it. Tap an item with its own tool to remove it.</li>
+                        <li>Put the tool down to select. Tap an item for its settings, tap again for the other one on its cell, drag to move it.</li>
+                        <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
+                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 and 2 are the tools, X the trash, R turns, C copies, Delete deletes, Space plays, Esc backs out.</li>
+                    </ul>
+                </div>
+            }
+        </span>
     </header>
 
-    <svg class="board" viewBox="@HexShape.ViewBox(_world.Radius)" preserveAspectRatio="xMidYMid meet">
-        @foreach (var cell in _world.Cells)
-        {
-            <g @key="cell" class="cell" transform="@HexShape.Translate(cell)" data-cell="@cell.Q,@cell.R" @onclick="() => Tap(cell)">
-                <polygon points="@CellPoints" class="floor" />
-                @if (_pulsing.Contains(cell))
-                {
-                    <polygon @key="_shown.Step" points="@CellPoints" class="pulse" style="animation-duration: @(StepSeconds)s" />
-                }
-                @if (_world.Sounds.TryGetValue(cell, out var sound))
-                {
-                    <g class="sound-@sound.Id">
-                        @if (_lastHit.TryGetValue(cell, out int hitStep))
-                        {
-                            <polygon @key="hitStep" points="@CellPoints" class="hit" />
-                        }
-                        <polygon points="@BorderPoints" pathLength="60" class="sound-border" />
-                    </g>
-                }
-                @if (_world.Engines.TryGetValue(cell, out var tile))
-                {
-                    <EngineIcon Kind="tile.Kind" Dir="tile.Dir" />
-                }
-            </g>
-        }
-    </svg>
-
-    <div class="panels">
-        <section>
-            <h2>Engine</h2>
-            <div class="items">
-                @foreach (var kind in Enum.GetValues<EngineKind>())
-                {
-                    <button class="item" aria-pressed="@Pressed(new EngineTool(kind))" @onclick="() => _tool = new EngineTool(kind)">
-                        <svg viewBox="-1 -1 2 2">
-                            <polygon points="@BorderPoints" class="floor" />
-                            <EngineIcon Kind="kind" />
-                        </svg>
-                        @kind
-                    </button>
-                }
-                <button class="item" aria-pressed="@Pressed(new EraseEngine())" aria-label="Erase engine" @onclick="() => _tool = new EraseEngine()">
-                    @EraseIcon
-                    Erase
-                </button>
-            </div>
-        </section>
-        <section>
-            <h2>Sounds</h2>
-            <div class="items">
-                @foreach (var sound in Sound.All)
-                {
-                    <button class="item" aria-pressed="@Pressed(new SoundTool(sound))" @onclick="() => _tool = new SoundTool(sound)">
-                        <svg viewBox="-1 -1 2 2" class="sound-@sound.Id">
-                            <polygon points="@BorderPoints" class="floor" />
+    <div class="stage">
+        <svg id="board" viewBox="@HexShape.ViewBox(_world.Radius)" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Hex grid"
+             @onpointerdown="BoardDown" @onpointermove="BoardMove" @onpointerup="() => BoardUp(false)" @onpointercancel="() => BoardUp(true)">
+            @foreach (var cell in _world.Cells)
+            {
+                <g @key="cell" transform="@HexShape.Translate(cell)" data-cell="@cell.Q,@cell.R">
+                    <polygon points="@CellPoints" class="floor" />
+                    @if (_pulsing.Contains(cell))
+                    {
+                        <polygon @key="_shown.Step" points="@CellPoints" class="pulse" style="animation-duration: @(Invariant(StepSeconds))s" />
+                    }
+                    @if (_world.Sounds.TryGetValue(cell, out var sound))
+                    {
+                        <g class="sound-@sound.Sound.Id">
+                            @if (_lastHit.TryGetValue(cell, out int hitStep))
+                            {
+                                <polygon @key="hitStep" points="@CellPoints" class="hit" />
+                            }
                             <polygon points="@BorderPoints" pathLength="60" class="sound-border" />
-                        </svg>
-                        @sound.Name
-                    </button>
+                        </g>
+                    }
+                    @if (_world.Engines.TryGetValue(cell, out var engine))
+                    {
+                        <EngineIcon Kind="engine.Kind" Dir="engine.Dir" />
+                    }
+                </g>
+            }
+            @* Round the whole cell for a sound, just the middle for an engine item, so it shows which of the two is selected. *@
+            @if (_editor.Selected is { } sel)
+            {
+                <polygon points="@(sel.Layer == Layer.Sound ? CellPoints : MiddlePoints)" transform="@HexShape.Translate(sel.At)" class="sel-ring" />
+            }
+            @if (_cursor is { } cursor)
+            {
+                <polygon points="@CellPoints" transform="@HexShape.Translate(cursor)" class="cursor" />
+            }
+            @if (_toolDrag?.Over is { } over)
+            {
+                <polygon points="@CellPoints" transform="@HexShape.Translate(over)" class="drop" />
+            }
+        </svg>
+
+        @if (ShowsSelected is { } shown)
+        {
+            <div class="pop entity @(_editor.SettingsOpen ? "open" : null)" id="settings" role="dialog" aria-label="@NameOf(shown) settings">
+                <div class="pop-head">
+                    <span class="pop-name">@NameOf(shown)</span>
+                    <div class="pop-btns">
+                        <button type="button" class="sq pop-more" @onclick="() => _editor.SettingsOpen = !_editor.SettingsOpen" aria-label="Settings" title="Settings" aria-expanded="@Bool(_editor.SettingsOpen)"><Icon Name="down" /></button>
+                        @if (shown.Layer == Layer.Engine)
+                        {
+                            <button type="button" class="sq" @onclick="TurnSelected" aria-label="Turn clockwise" title="Turn clockwise"><Icon Name="turn" /></button>
+                        }
+                        <button type="button" class="sq" @onclick="CopySelected" aria-label="Copy" title="Copy: paint more like this"><Icon Name="copy" /></button>
+                        <button type="button" class="sq danger" @onclick="_editor.DeleteSelected" aria-label="Delete" title="Delete"><Icon Name="trash" /></button>
+                    </div>
+                </div>
+                @if (_editor.SettingsOpen)
+                {
+                    <div class="pop-body" @key="shown.Layer">
+                        @if (shown.Layer == Layer.Engine)
+                        {
+                            @EngineFields(_world.Engines[shown.At], t => _world.SetEngine(shown.At, t))
+                        }
+                        else
+                        {
+                            @SoundFields(_world.Sounds[shown.At], t => _world.SetSound(shown.At, t))
+                        }
+                    </div>
                 }
-                <button class="item" aria-pressed="@Pressed(new EraseSound())" aria-label="Erase sound" @onclick="() => _tool = new EraseSound()">
-                    @EraseIcon
-                    Erase
+            </div>
+        }
+        else if (ShowsBrush)
+        {
+            <div class="pop open" id="settings" role="dialog" aria-label="Settings for new items">
+                <div class="pop-body" @key="_editor.Tool">
+                    @if (_editor.Tool is EngineTool e)
+                    {
+                        @EngineFields(_editor.Brush(e.Kind), _editor.SetBrush)
+                    }
+                    else if (_editor.Tool is SoundTool s)
+                    {
+                        @SoundFields(_editor.Brush(s.Sound), _editor.SetBrush)
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="dock">
+            <div class="dock-box">
+                @ToolButton(new TrashTool(), "Trash", @<Icon Name="trash" />, "trash")
+            </div>
+            <div class="dock-box" id="tools">
+                @* While a tool is in hand this is an X that puts it down and folds the tools away. *@
+                <button type="button" class="sq" @onclick="ToggleTools" aria-expanded="@Bool(ToolsShown)"
+                        aria-label="@(_editor.Tool is not null ? "Put down the tool and hide tools" : ToolsShown ? "Hide tools" : "Show tools")">
+                    <Icon Name="@(_editor.Tool is not null ? "cross" : "chevron")" />
                 </button>
             </div>
-        </section>
+            @if (ToolsShown)
+            {
+                <div class="dock-box" role="group" aria-label="Engine">
+                    <span class="dock-name">Engine</span>
+                    @foreach (var kind in Enum.GetValues<EngineKind>())
+                    {
+                        @ToolButton(new EngineTool(kind), kind.ToString(), @<svg viewBox="-.7 -.7 1.4 1.4"><EngineIcon Kind="kind" Dir="_editor.Brush(kind).Dir" /></svg>)
+                    }
+                </div>
+                <div class="dock-box" role="group" aria-label="Sounds">
+                    <span class="dock-name">Sounds</span>
+                    @foreach (var sound in Sound.All)
+                    {
+                        @ToolButton(new SoundTool(sound), sound.Name, @<svg viewBox="-1 -1 2 2" class="sound-@sound.Id"><polygon points="@BorderPoints" pathLength="60" class="sound-border" /></svg>)
+                    }
+                </div>
+            }
+        </div>
+        <div class="dock-box dock-play">
+            <span class="dock-name">Beat @(Math.Max(0, _shown.Step) / World.StepsPerBeat + 1)</span>
+            <button type="button" class="sq play" @onclick="() => _playing = !_playing" aria-label="@(_playing ? "Pause" : "Play")">
+                <Icon Name="@(_playing ? "pause" : "play")" />
+            </button>
+        </div>
     </div>
+
+    @if (_toolDrag is { Moved: true } drag)
+    {
+        <div class="ghost" style="left: @(Invariant(drag.X))px; top: @(Invariant(drag.Y))px">@drag.Icon</div>
+    }
+    @if (_toast is not null)
+    {
+        <p class="toast" role="status">@_toast</p>
+    }
 </div>
 
 @code {
-    /// <summary>What a tap on the board does.</summary>
-    private abstract record Tool;
-    private sealed record EngineTool(EngineKind Kind) : Tool;
-    private sealed record SoundTool(Sound Sound) : Tool;
-    private sealed record EraseEngine : Tool;
-    private sealed record EraseSound : Tool;
+    /// <summary>What the global settings popup changes. Kept on the device.</summary>
+    private sealed class Settings
+    {
+        public const int MinBpm = 40, MaxBpm = 240, VolumeStep = 5;
+        public int Bpm { get; set; } = 120;
+        /// <summary>Percent.</summary>
+        public int Volume { get; set; } = 100;
+        /// <summary>Off, signals and sounds show on their cells without fading.</summary>
+        public bool Motion { get; set; } = true;
+    }
 
+    /// <summary>A press on a tool button, which is a drag once it has gone far enough.</summary>
+    private sealed record ToolDrag(Tool Tool, RenderFragment Icon, double StartX, double StartY)
+    {
+        public const double Threshold = 8;
+        public double X { get; init; }
+        public double Y { get; init; }
+        public bool Moved { get; init; }
+        /// <summary>The cell it would drop on.</summary>
+        public Hex? Over { get; init; }
+    }
+
+    private const string SettingsKey = "hexabeat.settings";
     private static readonly string CellPoints = HexShape.Points(.95);
     private static readonly string BorderPoints = HexShape.Points(.82);
-
-    private static readonly RenderFragment EraseIcon =
-        @<svg viewBox="-1 -1 2 2"><path d="M-.35 -.35L.35 .35M.35 -.35L-.35 .35" class="erase" /></svg>;
+    private static readonly string MiddlePoints = HexShape.Points(.66);
+    private static readonly (HexDir Dir, string Name)[] Directions =
+    {
+        (HexDir.E, "Right"), (HexDir.SE, "Down right"), (HexDir.SW, "Down left"),
+        (HexDir.W, "Left"), (HexDir.NW, "Up left"), (HexDir.NE, "Up right"),
+    };
 
     /// <summary>How far ahead of the audio clock steps are worked out, so a late timer never makes a note late.</summary>
     private const double LookaheadSeconds = .1;
@@ -104,47 +209,322 @@
     /// <summary>Steps worked out and handed to the audio, waiting for their time to be shown.</summary>
     private readonly Queue<(double At, Frame Frame)> _ahead = new();
     private readonly Dictionary<Hex, int> _lastHit = new();
+    /// <summary>Menu sections the player has opened. All start closed.</summary>
+    private readonly HashSet<string> _openSections = new();
+    private Editor _editor = null!;
     private IJSInProcessRuntime _js = null!;
-    private Tool _tool = new EngineTool(EngineKind.Emitter);
+    private DotNetObjectReference<BeatView>? _self;
+    private Settings _settings = new();
     private Frame _shown = new(-1, Array.Empty<Pulse>(), Array.Empty<Hit>());
     private HashSet<Hex> _pulsing = new();
     private double _nextStepAt;
     private bool _playing = true;
-    private int _bpm = 120;
+    private bool _menuOpen, _helpOpen, _toolsHidden, _pressing, _skipRender;
+    private ToolDrag? _toolDrag;
+    /// <summary>The cell the keys act on, shown from the first arrow press until the board is touched.</summary>
+    private Hex? _cursor;
+    private string? _toast;
+    /// <summary>What the settings popup was last placed for, so it is only measured again when that changes.</summary>
+    private object? _placedFor;
 
-    /// <summary>Two steps to a beat.</summary>
-    private double StepSeconds => 30.0 / _bpm;
+    private double StepSeconds => 60.0 / _settings.Bpm / World.StepsPerBeat;
+    private bool ToolsShown => !_toolsHidden || _editor.Tool is not null;
+    /// <summary>The selection, when its popup shows: not under a held tool, whose own settings show instead.</summary>
+    private Selection? ShowsSelected => _editor.Tool is null ? _editor.Selected : null;
+    private bool ShowsBrush => _editor is { BrushOpen: true, Tool: EngineTool or SoundTool };
 
-    private string Pressed(Tool tool) => _tool == tool ? "true" : "false";
+    private static string Bool(bool b) => b ? "true" : "false";
+    private static string Invariant(double d) => FormattableString.Invariant($"{d:0.###}");
+    private static string Beats(int steps) => FormattableString.Invariant($"{steps / (double)World.StepsPerBeat:0.#}");
+
+    private string NameOf(Selection s) => s.Layer == Layer.Engine ? _world.Engines[s.At].Kind.ToString() : _world.Sounds[s.At].Sound.Name;
+
+    // ---------- Settings popups ----------
+
+    private RenderFragment EngineFields(EngineTile tile, Action<EngineTile> set) => __builder =>
+    {
+        <label>
+            Direction
+            <select value="@tile.Dir" @onchange="e => set(tile with { Dir = Enum.Parse<HexDir>((string)e.Value!) })">
+                @foreach (var (dir, name) in Directions)
+                {
+                    <option value="@dir">@name</option>
+                }
+            </select>
+        </label>
+        <NumberField Label="Every, beats" Value="tile.Every" Shown="@Beats(tile.Every)" Min="1" Max="EngineTile.MaxEvery" Changed="v => set(tile.WithEvery(v))" />
+        <NumberField Label="First beat" Value="tile.Offset" Shown="@Beats(tile.Offset + World.StepsPerBeat)" Min="0" Max="tile.Every - 1" Changed="v => set(tile with { Offset = v })" />
+        <p class="hint">Emits on beats @string.Join(", ", Enumerable.Range(0, 4).Select(i => Beats(tile.Offset + i * tile.Every + World.StepsPerBeat)))…</p>
+    };
+
+    private RenderFragment SoundFields(SoundTile tile, Action<SoundTile> set) => __builder =>
+    {
+        <NumberField Label="Pitch" Value="tile.Pitch" Shown="@(tile.Pitch > 0 ? $"+{tile.Pitch}" : tile.Pitch.ToString())" Min="SoundTile.MinPitch" Max="SoundTile.MaxPitch"
+                     Changed="v => SetPitch(tile with { Pitch = v }, set)" />
+        <p class="hint">Semitones. Plays @tile.Note.</p>
+    };
+
+    /// <summary>Sets a pitch and plays it, to hear what it is.</summary>
+    private void SetPitch(SoundTile tile, Action<SoundTile> set)
+    {
+        set(tile);
+        double now = _js.Invoke<double>("hexabeat.now");
+        if (now >= 0) Play(tile, now);
+    }
+
+    private void TurnSelected()
+    {
+        if (_editor.Tool is EngineTool { Kind: var kind })
+        {
+            var brush = _editor.Brush(kind);
+            _editor.SetBrush(brush with { Dir = brush.Dir.Clockwise() });
+            return;
+        }
+        if (_editor.Selected is { Layer: Layer.Engine, At: var at } && _world.Engines.TryGetValue(at, out var tile))
+        {
+            _world.SetEngine(at, tile with { Dir = tile.Dir.Clockwise() });
+        }
+    }
+
+    private void CopySelected()
+    {
+        if (_editor.Selected is not { } sel) return;
+        string name = NameOf(sel).ToLowerInvariant();
+        _editor.CopySelected();
+        _ = Toast($"Painting copies of this {name}.");
+    }
+
+    private RenderFragment MenuList => __builder =>
+    {
+        <div class="menu-list" role="dialog" aria-label="Settings">
+            @* Settings change in place and the menu stays open. *@
+            @MenuSection("Timing", @<NumberField Label="Tempo, bpm" Value="_settings.Bpm" Min="Settings.MinBpm" Max="Settings.MaxBpm" Changed="v => { _settings.Bpm = v; SaveSettings(); }" />)
+            @MenuSection("Audio", @<NumberField Label="Volume, %" Value="_settings.Volume / Settings.VolumeStep" Shown="@_settings.Volume.ToString()" Min="0" Max="100 / Settings.VolumeStep"
+                                                Changed="v => { _settings.Volume = v * Settings.VolumeStep; SaveSettings(); }" />)
+            @MenuSection("Display", @<button type="button" role="switch" aria-checked="@Bool(_settings.Motion)" @onclick="() => { _settings.Motion = !_settings.Motion; SaveSettings(); }">Motion: @(_settings.Motion ? "On" : "Off")</button>)
+            <button type="button" @onclick="() => { _settings = new(); SaveSettings(); }">Reset settings</button>
+        </div>
+    };
+
+    private RenderFragment MenuSection(string name, RenderFragment body) => __builder =>
+    {
+        bool open = _openSections.Contains(name);
+        <button type="button" class="menu-section" aria-expanded="@Bool(open)" @onclick="() => { if (!_openSections.Remove(name)) _openSections.Add(name); }">@name</button>
+        @if (open)
+        {
+            <div class="menu-section-body">@body</div>
+        }
+    };
+
+    private void SaveSettings()
+    {
+        _js.InvokeVoid("hexabeat.volume", _settings.Volume / 100.0);
+        // Storage can be off or full; the settings still hold until the page closes.
+        try { _js.InvokeVoid("localStorage.setItem", SettingsKey, JsonSerializer.Serialize(_settings)); } catch (JSException) { }
+    }
+
+    private void LoadSettings()
+    {
+        try
+        {
+            if (_js.Invoke<string?>("localStorage.getItem", SettingsKey) is { } json && JsonSerializer.Deserialize<Settings>(json) is { } saved)
+            {
+                _settings.Bpm = Math.Clamp(saved.Bpm, Settings.MinBpm, Settings.MaxBpm);
+                _settings.Volume = Math.Clamp(saved.Volume, 0, 100);
+                _settings.Motion = saved.Motion;
+            }
+        }
+        catch (Exception e) when (e is JSException or JsonException) { }
+        _js.InvokeVoid("hexabeat.volume", _settings.Volume / 100.0);
+    }
+
+    // ---------- Tools ----------
+
+    private RenderFragment ToolButton(Tool tool, string name, RenderFragment icon, string? css = null) => __builder =>
+    {
+        string id = "tool-" + name.ToLowerInvariant();
+        <button type="button" id="@id" class="sq tool @css" aria-label="@name" title="@name" aria-pressed="@Bool(_editor.Tool == tool)"
+                @onpointerdown="e => ToolDown(e, id, tool, icon)" @onpointermove="ToolMove" @onpointerup="ToolUp" @onpointercancel="() => _toolDrag = null"
+                @onclick="e => { if (e.Detail == 0) _editor.Pick(tool); }">
+            @icon
+        </button>
+    };
+
+    private void ToggleTools()
+    {
+        _toolsHidden = _editor.Tool is not null || !_toolsHidden;
+        _editor.PutDown();
+    }
+
+    // A tool can be tapped, to hold it, or dragged onto a cell.
+    private void ToolDown(PointerEventArgs e, string id, Tool tool, RenderFragment icon)
+    {
+        if (e.Button != 0) return;
+        _js.InvokeVoid("hexabeatUi.capture", id, e.PointerId);
+        _toolDrag = new(tool, icon, e.ClientX, e.ClientY);
+    }
+
+    private void ToolMove(PointerEventArgs e)
+    {
+        if (_toolDrag is not { } drag || (!drag.Moved && double.Hypot(e.ClientX - drag.StartX, e.ClientY - drag.StartY) < ToolDrag.Threshold))
+        {
+            _skipRender = true;
+            return;
+        }
+        var cell = CellUnder(e);
+        _toolDrag = drag with { X = e.ClientX, Y = e.ClientY, Moved = true, Over = _world.Contains(cell) ? cell : null };
+    }
+
+    private void ToolUp()
+    {
+        if (_toolDrag is not { } drag) return;
+        _toolDrag = null;
+        if (!drag.Moved) _editor.Pick(drag.Tool);
+        else if (drag.Over is { } cell) _editor.Drop(drag.Tool, cell);
+    }
+
+    // ---------- The board ----------
+
+    private Hex CellUnder(PointerEventArgs e)
+    {
+        var p = _js.Invoke<double[]>("hexabeatUi.boardPoint", e.ClientX, e.ClientY);
+        return HexShape.CellAt(p[0], p[1]);
+    }
+
+    private void BoardDown(PointerEventArgs e)
+    {
+        // One press at a time: a second finger does nothing.
+        if (e.Button != 0 || !e.IsPrimary) return;
+        _js.InvokeVoid("hexabeatUi.capture", "board", e.PointerId);
+        _pressing = true;
+        _cursor = null;
+        _editor.Press(CellUnder(e));
+    }
+
+    private void BoardMove(PointerEventArgs e)
+    {
+        if (!_pressing || !e.IsPrimary || !_editor.Drag(CellUnder(e))) _skipRender = true;
+    }
+
+    private void BoardUp(bool cancelled)
+    {
+        _pressing = false;
+        _editor.Release(cancelled);
+        ExplainBlocked();
+    }
+
+    /// <summary>A refused move says why.</summary>
+    private void ExplainBlocked()
+    {
+        if (_editor is { Blocked: true, Selected: { } sel })
+        {
+            _ = Toast(sel.Layer == Layer.Engine ? "That cell already has an engine item." : "That cell already has a sound.");
+        }
+    }
+
+    /// <summary>Everything the pointer can do, with keys.</summary>
+
+    [JSInvokable]
+    public void Key(string key, bool shift)
+    {
+        // Not in the middle of a press on the board.
+        if (_pressing) return;
+        switch (key)
+        {
+            case "Escape":
+                if (_menuOpen || _helpOpen) _menuOpen = _helpOpen = false;
+                else if (_editor.Tool is null && _editor.Selected is null) _cursor = null;
+                else _editor.Escape();
+                break;
+            case "Delete" or "Backspace": _editor.DeleteSelected(); break;
+            case " ": _playing = !_playing; break;
+            case "r": TurnSelected(); break;
+            case "c": CopySelected(); break;
+            case "x": _editor.Pick(new TrashTool()); break;
+            case "Enter":
+                if (_cursor is not { } at) break;
+                _editor.Press(at);
+                _editor.Release();
+                break;
+            case ['A', 'r', 'r', 'o', 'w', .. var way]: Arrow(way, shift); break;
+            default:
+                var tools = Enum.GetValues<EngineKind>().Select(k => (Tool)new EngineTool(k)).Concat(Sound.All.Select(s => new SoundTool(s)));
+                if (tools.ElementAtOrDefault(key[0] - '1') is { } tool) _editor.Pick(tool);
+                break;
+        }
+        StateHasChanged();
+    }
+
+    /// <summary>Moves the keys' cell, and with Shift the selected item too.</summary>
+    private void Arrow(string way, bool shift)
+    {
+        var carried = shift && _editor.Tool is null ? _editor.Selected : null;
+        if (carried is null && _cursor is null)
+        {
+            _cursor = _editor.Selected?.At ?? new Hex(0, 0);
+            return;
+        }
+        var from = carried?.At ?? _cursor!.Value;
+        // No side of a cell faces straight up or down, so rows lean one way and then the other to keep to a column.
+        bool even = from.R % 2 == 0;
+        var (dir, other) = way switch
+        {
+            "Left" => (HexDir.W, HexDir.W),
+            "Right" => (HexDir.E, HexDir.E),
+            "Up" => even ? (HexDir.NE, HexDir.NW) : (HexDir.NW, HexDir.NE),
+            _ => even ? (HexDir.SE, HexDir.SW) : (HexDir.SW, HexDir.SE),
+        };
+        var to = from.Step(_world.Contains(from.Step(dir)) ? dir : other);
+        if (!_world.Contains(to)) return;
+        if (carried is not null)
+        {
+            _editor.Press(from);
+            _editor.Drag(to);
+            _editor.Release();
+            ExplainBlocked();
+            to = _editor.Selected?.At ?? to;
+        }
+        _cursor = to;
+    }
+
+    private async Task Toast(string text)
+    {
+        _toast = text;
+        await Task.Delay(2500);
+        // A later message has its own time.
+        if (!ReferenceEquals(_toast, text)) return;
+        _toast = null;
+        StateHasChanged();
+    }
+
+    // ---------- Running ----------
 
     protected override void OnInitialized()
     {
         _js = (IJSInProcessRuntime)JS;
+        _editor = new(_world);
+        LoadSettings();
+        _self = DotNetObjectReference.Create(this);
+        _js.InvokeVoid("hexabeatUi.onKey", _self);
         _ = RunClock();
     }
 
-    private void OnTempo(ChangeEventArgs e)
+    protected override bool ShouldRender()
     {
-        if (int.TryParse(e.Value?.ToString(), out int bpm)) _bpm = bpm;
+        bool skip = _skipRender;
+        _skipRender = false;
+        return !skip;
     }
 
-    private void TogglePlay() => _playing = !_playing;
-
-    private void Tap(Hex cell)
+    protected override void OnAfterRender(bool firstRender)
     {
-        switch (_tool)
-        {
-            case EngineTool t: _world.PlaceEngine(cell, t.Kind); break;
-            case SoundTool t:
-                _world.PlaceSound(cell, t.Sound);
-                _lastHit.Remove(cell);
-                break;
-            case EraseEngine: _world.RemoveEngine(cell); break;
-            case EraseSound:
-                _world.RemoveSound(cell);
-                _lastHit.Remove(cell);
-                break;
-        }
+        // It stays put while its item is dragged, and catches up when that is let go.
+        if (_editor.Moving) return;
+        object? what = ShowsSelected is { } sel ? (sel, _editor.SettingsOpen) : ShowsBrush ? _editor.Tool : null;
+        if (Equals(what, _placedFor)) return;
+        _placedFor = what;
+        if (ShowsSelected is { At: var at }) _js.InvokeVoid("hexabeatUi.placeByCell", HexShape.X(at), HexShape.Y(at));
+        else if (what is not null) _js.InvokeVoid("hexabeatUi.placeByTools");
     }
 
     private async Task RunClock()
@@ -170,10 +550,7 @@
             while (_nextStepAt < now + LookaheadSeconds)
             {
                 var frame = _world.Advance();
-                foreach (var hit in frame.Hits)
-                {
-                    _js.InvokeVoid("hexabeat.play", hit.Sound.Wave, hit.Sound.Frequency, hit.Sound.Seconds, _nextStepAt);
-                }
+                foreach (var hit in frame.Hits) Play(hit.Tile, _nextStepAt);
                 _ahead.Enqueue((_nextStepAt, frame));
                 _nextStepAt += StepSeconds;
             }
@@ -188,12 +565,21 @@
         if (changed) StateHasChanged();
     }
 
+    private void Play(SoundTile tile, double at) =>
+        _js.InvokeVoid("hexabeat.play", tile.Sound.Wave, tile.Frequency, tile.Sound.Seconds, at);
+
     private void Show(Frame frame)
     {
         _shown = frame;
         _pulsing = frame.Pulses.Select(p => p.At).ToHashSet();
+        // Forget cells whose sound has gone, or the next one put there would flash.
+        foreach (var cell in _lastHit.Keys.Where(c => !_world.Sounds.ContainsKey(c)).ToList()) _lastHit.Remove(cell);
         foreach (var hit in frame.Hits) _lastHit[hit.At] = frame.Step;
     }
 
-    public void Dispose() => _stop.Cancel();
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _self?.Dispose();
+    }
 }

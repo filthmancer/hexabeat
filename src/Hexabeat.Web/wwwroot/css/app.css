@@ -1,14 +1,20 @@
 /* Whitebox look: flat fills only. Colours live here so they are easy to swap for real art later. */
 :root {
     --void: #0d1014;
-    --panel: #161b21;
+    --panel: #171c22;
     --floor: #232a31;
-    --floor-hover: #2d363f;
-    --line: #3a4550;
+    --button: #232a31;
+    --button-down: #2d353e;
+    --line: #36404a;
     --pulse: #e8edf2;
     --accent: #f5c542;
     --text: #e8edf2;
     --text-dim: #9aa6b2;
+    --focus: #3b82f6;
+    --danger: #e5484d;
+    --play: #37d67a;
+    --sign: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
     color-scheme: dark;
 }
 
@@ -37,27 +43,34 @@ html, body {
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
 }
 
-header { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 720px; margin: 0 auto; }
-h1 { margin: 0 auto 0 0; font-size: 18px; }
-.tempo { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font-size: 14px; }
-.tempo input { width: 110px; accent-color: var(--accent); }
-.tempo span { min-width: 60px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+header { display: flex; align-items: center; height: 34px; flex: none; }
+h1 { margin: 0 auto 0 0; padding: 0 6px; font: 600 20px var(--sign); }
 
-button { font: inherit; color: inherit; background: var(--floor); border: 2px solid transparent; border-radius: 8px; cursor: pointer; }
-button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.play { width: 44px; height: 44px; padding: 8px; }
-.play svg { display: block; fill: var(--text); }
+/* Buttons, sizes and popups follow Cloak and Adder's room editor. */
+button, select { font: inherit; color: var(--text); background: var(--button); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+button { cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.danger { color: #ff9ea1; }
+button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var(--text); color: var(--void); border-color: var(--text); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sq { width: 34px; height: 34px; flex: none; padding: 0; display: inline-grid; place-items: center; }
+.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.icon .solid { fill: currentColor; stroke: none; }
 
-.board { flex: 1; min-height: 0; width: 100%; }
-.cell { cursor: pointer; }
+.stage { position: relative; flex: 1 1 auto; min-height: 0; }
+/* The grid stops above the footer boxes and their names, so they never cover it. */
+#board { display: block; width: 100%; height: calc(100% - 62px); touch-action: none; cursor: crosshair; }
+.sel-ring { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
+.cursor { fill: none; stroke: #fff; stroke-width: .08; stroke-dasharray: .16 .12; pointer-events: none; }
+.drop { fill: rgba(255,255,255,.18); stroke: #fff; stroke-width: .08; pointer-events: none; }
 .floor { fill: var(--floor); }
 .engine-core { fill: var(--accent); }
 .engine-line { fill: none; stroke: var(--accent); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
 .sound-border { fill: none; stroke: var(--sound); stroke-width: .15; stroke-dasharray: var(--pattern); stroke-dashoffset: var(--shift); }
-.erase { fill: none; stroke: var(--text-dim); stroke-width: .14; stroke-linecap: round; }
 
 /* A signal on a cell, fading over the step it is there. */
 .pulse { fill: var(--pulse); animation: pulse ease-out both; }
@@ -65,19 +78,88 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 /* A sound going off. */
 .hit { fill: var(--sound); animation: hit .5s ease-out both; }
 @keyframes hit { from { opacity: .9; } to { opacity: 0; } }
-
-.panels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 720px; margin: 0 auto; }
-section { background: var(--panel); border-radius: 12px; padding: 10px; min-width: 0; }
-h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--text-dim); }
-.items { display: flex; flex-wrap: wrap; gap: 8px; }
-.item { width: 72px; padding: 6px 4px; font-size: 13px; }
-.item svg { display: block; width: 40px; height: 40px; margin: 0 auto 4px; }
-.item .floor { fill: var(--line); }
-.item[aria-pressed="true"] { border-color: var(--text); }
-
-@media (hover: hover) {
-    .cell:hover .floor, button:hover { fill: var(--floor-hover); background: var(--floor-hover); }
+/* With motion off they show at one strength for as long as they last, then go. */
+.still :is(.pulse, .hit) { animation-timing-function: step-end; }
+.still .pulse { animation-name: pulse-still; }
+@keyframes pulse-still { from, to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+    .pulse, .hit { animation-timing-function: step-end; }
+    .pulse { animation-name: pulse-still; }
 }
+
+/* The footer: boxes 40px tall on the bottom edge, each group of tools with its name above. */
+.dock { position: absolute; z-index: 5; left: 0; bottom: 0; display: flex; align-items: flex-end; gap: 6px; max-width: calc(100% - 52px); }
+.dock-box { position: relative; box-sizing: border-box; height: 40px; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 4px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
+.dock-box .sq { width: 30px; height: 30px; }
+.dock-name { position: absolute; left: 1px; bottom: 100%; margin-bottom: 4px; font: 11px var(--mono); color: var(--text-dim); white-space: nowrap; pointer-events: none; }
+.dock-box[role="group"] + .dock-box[role="group"] { margin-left: 8px; }
+.dock-play { position: absolute; z-index: 5; right: 0; bottom: 0; }
+.dock-play .play { background: var(--play); border-color: var(--play); color: var(--void); }
+.dock-play .dock-name { left: auto; right: 1px; }
+#tools [aria-expanded="true"] .chev { transform: rotate(180deg); }
+.tool { touch-action: none; cursor: grab; }
+.tool svg { width: 22px; height: 22px; pointer-events: none; }
+.tool.trash { border-color: var(--danger); }
+.tool.trash svg { width: 16px; height: 16px; }
+.tool.trash[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
+.tool[aria-pressed="true"] { --accent: #8a6200; --sound: #0369a1; }
+/* A tool on its way to a cell, just above the finger. */
+.ghost { position: fixed; z-index: 20; pointer-events: none; transform: translate(-50%, -120%); padding: 6px; border-radius: 6px;
+    background: var(--panel); border: 1px solid var(--text); box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+.ghost svg { display: block; width: 30px; height: 30px; }
+
+/* Settings float over the grid, beside the item they belong to or above the tools. --tile is a cell's width on
+   screen, set with the position when they are placed. */
+.pop { position: absolute; z-index: 6; box-sizing: border-box; width: max-content; max-height: 100%; overflow: auto; overscroll-behavior: contain;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
+.pop.open { width: max(168px, calc(var(--tile, 32px) * 4)); max-width: 240px; }
+.pop-head { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.pop-name { display: block; padding: 2px 4px; font: 11px/1.2 var(--mono); color: var(--text-dim); }
+.pop-btns { display: flex; }
+.pop-btns .sq { width: 32px; height: 32px; }
+.pop-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.pop-body { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+.pop label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--text-dim); }
+.pop select { width: 100%; height: 30px; padding: 0 6px; font-size: 12px; }
+.hint { margin: 0; font-size: 12px; line-height: 1.35; color: var(--text-dim); }
+
+/* A number: a label beside two flush buttons, minus and plus, with the value over the seam. */
+.num { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; font-size: 12px; color: var(--text-dim); }
+.num > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepper { position: relative; display: flex; flex: none; width: 72px; height: 30px; }
+.stepper button { flex: 1 1 0; height: 30px; padding: 0 5px; display: flex; align-items: center; color: #7d8894; touch-action: manipulation; }
+.stepper button:active:not(:disabled) { background: var(--button-down); }
+.stepper .dec { justify-content: flex-start; border-radius: 6px 0 0 6px; border-right-color: #4a545e; }
+.stepper .inc { justify-content: flex-end; border-radius: 0 6px 6px 0; border-left: 0; }
+.stepper svg { width: 10px; height: 10px; }
+.stepper .val { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font: 600 12px var(--mono); color: var(--text); }
+
+/* The global settings popup. */
+.menu { position: relative; display: inline-flex; gap: 6px; }
+.menu-backdrop { position: fixed; inset: 0; z-index: 10; }
+.menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 11; display: grid; gap: 4px; padding: 6px; min-width: 240px;
+    max-height: calc(100dvh - 70px); overflow-y: auto; background: #1a2027; border: 1px solid #47525e; border-radius: 8px; }
+.menu-list > button { text-align: left; }
+.menu-list .menu-section { background: none; border-color: transparent; padding: 6px 8px; font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); }
+.menu-section::before { content: "▸ "; }
+.menu-section[aria-expanded="true"]::before { content: "▾ "; }
+.menu-section-body { display: grid; gap: 4px; padding: 0 4px 6px 12px; }
+.menu-section-body .num { font-size: 13px; }
+
+.menu-section-body button[role="switch"] { text-align: left; font-size: 13px; }
+
+.help { position: absolute; right: 0; top: calc(100% + 6px); z-index: 11; box-sizing: border-box; width: min(380px, calc(100vw - 16px)); max-height: calc(100dvh - 70px); overflow-y: auto;
+    padding: 12px; background: #1a2027; border: 1px solid #47525e; border-radius: 8px; font-size: 14px; line-height: 1.4; }
+.help h2 { margin: 0 0 6px; font-size: 15px; }
+.help ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+@media (hover: none) { .help .keys { display: none; } }
+
+/* Messages float over the page so they never push the grid down. */
+.toast { position: fixed; z-index: 9; top: calc(50px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); margin: 0; padding: 8px 12px; width: max-content; max-width: 92vw;
+    box-sizing: border-box; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.5); pointer-events: none; }
+
+@media (hover: hover) { button:hover:not(:disabled) { border-color: var(--text-dim); } }
 
 #blazor-error-ui { display: none; position: fixed; inset: auto 0 0; padding: 12px; background: #7f1d1d; }
 #blazor-error-ui .dismiss { float: right; cursor: pointer; }

@@ -3,12 +3,14 @@
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0d1014" />
     <meta name="mobile-web-app-capable" content="yes" />
     <title>Hexabeat</title>
     <base href="/" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 2 2'%3E%3Cpath d='M0-.9L.78-.45V.45L0 .9L-.78 .45V-.45z' fill='%2338bdf8'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="css/app.css" />
 </head>
 
@@ -25,7 +27,7 @@
     <script>
         // The audio output. What to play and when is decided in C# (BeatView.razor).
         window.hexabeat = (() => {
-            let ctx, out;
+            let ctx, out, master, volume = 1;
             // Browsers only let sound start from a tap or key press. Safari also stops it after a call or a
             // spell in the background, so every tap makes sure it is running.
             const wake = () => {
@@ -35,12 +37,14 @@
                     ctx = new AudioContext({ latencyHint: "interactive" });
                     // Many notes at once are squashed rather than clipped.
                     out = ctx.createDynamicsCompressor();
-                    out.connect(ctx.destination);
+                    master = ctx.createGain();
+                    master.gain.value = volume;
+                    out.connect(master).connect(ctx.destination);
                 }
                 if (ctx.state !== "running") ctx.resume().catch(() => { });
             };
-            document.addEventListener("click", wake, true);
-            document.addEventListener("keydown", wake, true);
+            // Touches on the board make no clicks, so the lift of the finger counts too.
+            for (const type of ["click", "pointerup", "touchend", "keydown"]) document.addEventListener(type, wake, true);
             return {
                 /** Seconds on the audio clock, or -1 while it is not running. */
                 now: () => ctx && ctx.state === "running" ? ctx.currentTime : -1,
@@ -56,6 +60,71 @@
                     osc.start(at);
                     osc.stop(at + seconds);
                 },
+                /** 0 to 1. */
+                volume: v => {
+                    volume = v;
+                    if (master) master.gain.setTargetAtTime(v, ctx.currentTime, .01);
+                },
+            };
+        })();
+
+        // Pointers and popup placement: what needs the page's own measurements. What a press does is decided in C#.
+        window.hexabeatUi = (() => {
+            const $ = id => document.getElementById(id);
+            // Safari can start a selection or a callout from a long press.
+            const typing = t => t instanceof Element && !!t.closest("input, textarea, select");
+            for (const type of ["selectstart", "contextmenu"]) document.addEventListener(type, e => { if (!typing(e.target)) e.preventDefault(); });
+            // Holding a finger on the grid paints; it must not do anything else.
+            document.addEventListener("touchstart", e => { if (e.target instanceof Element && e.target.closest("#board")) e.preventDefault(); }, { passive: false });
+
+            // A tapped button gives the keys back to the board, so Space does not press it again.
+            document.addEventListener("click", e => { if (e.detail) e.target.closest("button")?.blur(); });
+            const keys = /^([1-9rcx ]|Enter|Escape|Delete|Backspace|Arrow(Up|Down|Left|Right))$/;
+
+            let placed = null;
+            // Beside the cell, never over it, and always wholly on screen; or just above the tools and their names for a held tool.
+            const place = () => {
+                const box = $("settings"), m = $("board")?.getScreenCTM();
+                if (!placed || !box || !m) return;
+                const stage = box.parentElement.getBoundingClientRect(), gap = 6, namesH = 18;
+                const halfW = m.a * Math.sqrt(3) / 2, halfH = m.a;
+                box.style.setProperty("--tile", 2 * halfW + "px");
+                const w = box.offsetWidth, h = box.offsetHeight;
+                const fitX = x => Math.max(0, Math.min(x, stage.width - w)), fitY = y => Math.max(0, Math.min(y, stage.height - h));
+                let at;
+                if (!placed.cell) {
+                    const tools = $("tools").getBoundingClientRect();
+                    at = [tools.left - stage.left, tools.top - stage.top - namesH - gap - h];
+                } else {
+                    const x = m.e - stage.left + placed.cell[0] * m.a, y = m.f - stage.top + placed.cell[1] * m.a;
+                    // Right or left of the cell from its top, else below or above from its left, slid to stay on screen.
+                    const sides = [[x + halfW + gap, fitY(y - halfH)], [x - halfW - gap - w, fitY(y - halfH)],
+                        [fitX(x - halfW), y + halfH + gap], [fitX(x - halfW), y - halfH - gap - h]];
+                    at = sides.find(([l, t]) => l >= 0 && t >= 0 && l + w <= stage.width && t + h <= stage.height) ?? sides[0];
+                }
+                box.style.left = fitX(at[0]) + "px";
+                box.style.top = fitY(at[1]) + "px";
+            };
+            addEventListener("resize", place);
+            return {
+                /** A point of the page in the board's own units. */
+                boardPoint: (x, y) => {
+                    const p = new DOMPoint(x, y).matrixTransform($("board").getScreenCTM().inverse());
+                    return [p.x, p.y];
+                },
+                /** Sends the rest of a press to one element, however far the pointer strays from it. */
+                capture: (id, pointer) => { try { $(id).setPointerCapture(pointer); } catch { } },
+                placeByCell: (x, y) => { placed = { cell: [x, y] }; place(); },
+                placeByTools: () => { placed = {}; place(); },
+                /** One press, one call: the system's key repeat is ignored. */
+                onKey: view => document.addEventListener("keydown", e => {
+                    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+                    if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || !keys.test(key)) return;
+                    // A button reached with Tab keeps its own keys.
+                    if ((key === " " || key === "Enter") && e.target.closest("button")) return;
+                    e.preventDefault();
+                    if (!e.repeat) view.invokeMethodAsync("Key", key, e.shiftKey);
+                }),
             };
         })();
     </script>

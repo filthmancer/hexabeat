@@ -4,7 +4,7 @@ namespace Hexabeat.Core;
 public sealed record Pulse(int Id, Hex At, HexDir Dir);
 
 /// <summary>A sound set off by a pulse landing on its cell.</summary>
-public sealed record Hit(Hex At, Sound Sound);
+public sealed record Hit(Hex At, SoundTile Tile);
 
 /// <summary>What there is to see and hear on one step.</summary>
 public sealed record Frame(int Step, IReadOnlyList<Pulse> Pulses, IReadOnlyList<Hit> Hits);
@@ -15,11 +15,11 @@ public sealed record Frame(int Step, IReadOnlyList<Pulse> Pulses, IReadOnlyList<
 /// </summary>
 public sealed class World
 {
-    /// <summary>Steps between one pulse of an emitter and its next. All emitters pulse on the same step.</summary>
-    public const int EmitterInterval = 8;
+    /// <summary>A step is half a beat. Step 0 is beat 1.</summary>
+    public const int StepsPerBeat = 2;
 
     private readonly Dictionary<Hex, EngineTile> _engines = new();
-    private readonly Dictionary<Hex, Sound> _sounds = new();
+    private readonly Dictionary<Hex, SoundTile> _sounds = new();
     private List<Pulse> _pulses = new();
     private int _nextStep;
     private int _nextPulseId;
@@ -39,26 +39,24 @@ public sealed class World
     public IReadOnlyList<Hex> Cells { get; }
     /// <summary>A cell can hold one engine item and one sound at once.</summary>
     public IReadOnlyDictionary<Hex, EngineTile> Engines => _engines;
-    public IReadOnlyDictionary<Hex, Sound> Sounds => _sounds;
+    public IReadOnlyDictionary<Hex, SoundTile> Sounds => _sounds;
 
     public bool Contains(Hex cell) => cell.Ring <= Radius;
 
-    /// <summary>Puts an engine item on a cell, or turns it a sixth clockwise if that kind is there already.</summary>
-    public void PlaceEngine(Hex cell, EngineKind kind)
+    /// <summary>Puts an engine item on a cell, in place of any there already.</summary>
+    public void SetEngine(Hex cell, EngineTile tile)
     {
-        if (!Contains(cell)) return;
-        _engines[cell] = _engines.TryGetValue(cell, out var tile) && tile.Kind == kind
-            ? tile with { Dir = tile.Dir.Clockwise() }
-            : new EngineTile(kind, HexDir.E);
+        if (Contains(cell)) _engines[cell] = tile;
     }
 
-    public void PlaceSound(Hex cell, Sound sound)
+    /// <summary>Puts a sound on a cell, in place of any there already.</summary>
+    public void SetSound(Hex cell, SoundTile tile)
     {
-        if (Contains(cell)) _sounds[cell] = sound;
+        if (Contains(cell)) _sounds[cell] = tile;
     }
 
-    public void RemoveEngine(Hex cell) => _engines.Remove(cell);
-    public void RemoveSound(Hex cell) => _sounds.Remove(cell);
+    public bool RemoveEngine(Hex cell) => _engines.Remove(cell);
+    public bool RemoveSound(Hex cell) => _sounds.Remove(cell);
 
     /// <summary>
     /// One step: every pulse moves a cell and is gone if that takes it off the grid, emitters whose turn it is
@@ -69,12 +67,9 @@ public sealed class World
     {
         int step = _nextStep++;
         var pulses = _pulses.Select(p => p with { At = p.At.Step(p.Dir) }).Where(p => Contains(p.At)).ToList();
-        if (step % EmitterInterval == 0)
+        foreach (var (cell, tile) in _engines)
         {
-            foreach (var (cell, tile) in _engines)
-            {
-                if (tile.Kind == EngineKind.Emitter) pulses.Add(new Pulse(_nextPulseId++, cell, tile.Dir));
-            }
+            if (tile.Kind == EngineKind.Emitter && tile.EmitsOn(step)) pulses.Add(new Pulse(_nextPulseId++, cell, tile.Dir));
         }
         _pulses = pulses;
 

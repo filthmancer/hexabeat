@@ -1,0 +1,94 @@
+using Hexabeat.Core;
+using Xunit;
+
+namespace Hexabeat.Tests;
+
+public class EditorTests
+{
+    private static readonly Hex A = new(0, 0), B = new(1, 0), C = new(2, 0);
+    private static readonly Tool Sine = new SoundTool(Sound.Sine), Emitter = new EngineTool(EngineKind.Emitter);
+    private readonly World _world = new(3);
+    private readonly Editor _editor;
+
+    public EditorTests() => _editor = new(_world);
+
+    private void Stroke(params Hex[] cells)
+    {
+        _editor.Press(cells[0]);
+        foreach (var cell in cells.Skip(1)) _editor.Drag(cell);
+        _editor.Release();
+    }
+
+    [Fact]
+    public void Dragging_a_sound_paints_it_and_starting_on_one_erases()
+    {
+        _editor.Pick(Sine);
+        Stroke(A, B, C);
+        Assert.Equal(3, _world.Sounds.Count);
+        Stroke(A, B);
+        Assert.Equal(C, Assert.Single(_world.Sounds).Key);
+    }
+
+    [Fact]
+    public void Dragging_from_a_new_emitter_aims_it()
+    {
+        _editor.Pick(Emitter);
+        Stroke(A, new Hex(-1, 0), new Hex(-2, 1));
+        Assert.Equal(HexDir.W, Assert.Single(_world.Engines).Value.Dir);
+        Stroke(B, new Hex(1, 5));
+        Assert.Equal(HexDir.SE, _world.Engines[B].Dir);
+    }
+
+    [Fact]
+    public void With_no_tool_a_tap_selects_and_another_goes_on_to_the_next_item()
+    {
+        _editor.Drop(Sine, A);
+        _editor.Drop(Emitter, A);
+        Stroke(B);
+        Assert.Null(_editor.Selected);
+        Stroke(A);
+        Assert.Equal(Layer.Engine, _editor.Selected?.Layer);
+        Stroke(A);
+        Assert.Equal(Layer.Sound, _editor.Selected?.Layer);
+    }
+
+    [Fact]
+    public void Dragging_the_selection_moves_only_it_and_never_onto_its_own_kind()
+    {
+        _editor.SetBrush(new SoundTile(Sound.Sine, 7));
+        _editor.Drop(Sine, A);
+        _editor.Drop(Emitter, C);
+        _editor.Drop(Emitter, A);
+        Stroke(A, B, C);
+        Assert.True(_editor.Blocked);
+        Assert.Equal(new[] { B, C }, _world.Engines.Keys.OrderBy(h => h.Q));
+        Assert.Equal(new Selection(B, Layer.Engine), _editor.Selected);
+        Assert.Equal(7, _world.Sounds[A].Pitch);
+    }
+
+    [Fact]
+    public void Copying_takes_up_the_tool_with_the_same_settings()
+    {
+        _editor.Drop(Sine, A);
+        _world.SetSound(A, new SoundTile(Sound.Sine, -5));
+        _editor.CopySelected();
+        Stroke(B);
+        Assert.Equal(-5, _world.Sounds[B].Pitch);
+    }
+
+    [Fact]
+    public void The_trash_deletes_the_selection_or_else_clears_cells()
+    {
+        _editor.Drop(Sine, A);
+        _editor.Drop(Emitter, A);
+        _editor.Drop(Emitter, B);
+        _editor.Pick(new TrashTool());
+        Assert.Equal(A, Assert.Single(_world.Engines).Key);
+        Assert.Null(_editor.Tool);
+
+        _editor.Pick(new TrashTool());
+        Stroke(A);
+        Assert.Empty(_world.Engines);
+        Assert.Empty(_world.Sounds);
+    }
+}

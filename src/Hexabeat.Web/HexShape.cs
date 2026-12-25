@@ -10,6 +10,18 @@ public static class HexShape
     public static double X(Hex cell) => Root3 * (cell.Q + cell.R / 2.0);
     public static double Y(Hex cell) => 1.5 * cell.R;
 
+    /// <summary>The cell a point of the drawing is in, whether or not the grid reaches that far.</summary>
+    public static Hex CellAt(double x, double y)
+    {
+        // Round to the nearest whole cell in all three hex directions, then fix up the one that rounded furthest.
+        double r = y / 1.5, q = x / Root3 - r / 2, s = -q - r;
+        double rq = Math.Round(q), rr = Math.Round(r), rs = Math.Round(s);
+        double dq = Math.Abs(rq - q), dr = Math.Abs(rr - r), ds = Math.Abs(rs - s);
+        if (dq > dr && dq > ds) rq = -rr - rs;
+        else if (dr > ds) rr = -rq - rs;
+        return new((int)rq, (int)rr);
+    }
+
     public static string Translate(Hex cell) => FormattableString.Invariant($"translate({X(cell):0.####} {Y(cell):0.####})");
 
     /// <summary>A hexagon's points for a polygon, starting from the top corner.</summary>

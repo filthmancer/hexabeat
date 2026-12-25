@@ -1,0 +1,64 @@
+@* A label beside a stepper: minus and plus buttons flush together, the value over the seam. Holding a button keeps
+   stepping, faster after a moment. *@
+@implements IDisposable
+
+<div class="num">
+    <span>@Label</span>
+    <div class="stepper" role="group" aria-label="@Label">
+        @StepButton(-1, "dec", "minus", "Lower", Value <= Min)
+        @StepButton(1, "inc", "plus", "Raise", Value >= Max)
+        <span class="val" aria-hidden="true">@Text</span>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public int Value { get; set; }
+    [Parameter, EditorRequired] public int Min { get; set; }
+    [Parameter, EditorRequired] public int Max { get; set; }
+    [Parameter, EditorRequired] public EventCallback<int> Changed { get; set; }
+    /// <summary>The value as shown, if not the plain number.</summary>
+    [Parameter] public string? Shown { get; set; }
+
+    private CancellationTokenSource? _hold;
+
+    private string Text => Shown ?? Value.ToString();
+
+    private RenderFragment StepButton(int by, string css, string icon, string verb, bool atEnd) =>
+        @<button type="button" class="@css" disabled="@atEnd" aria-label="@verb @Label, now @Text"
+                 @onpointerdown="e => Hold(e, by)" @onpointerup="Stop" @onpointercancel="Stop" @onpointerleave="Stop" @onclick="e => Click(e, by)">
+            <Icon Name="@icon" />
+        </button>;
+
+    private async Task Hold(PointerEventArgs e, int by)
+    {
+        if (e.Button != 0) return;
+        Stop();
+        var hold = _hold = new CancellationTokenSource();
+        double wait = 400;
+        while (!hold.IsCancellationRequested && await Step(by))
+        {
+            await Task.Delay((int)wait);
+            wait = Math.Max(40, wait * .7);
+        }
+    }
+
+    /// <summary>Keyboard presses arrive as clicks with no pointer behind them.</summary>
+    private Task Click(MouseEventArgs e, int by) => e.Detail == 0 ? Step(by) : Task.CompletedTask;
+
+    private async Task<bool> Step(int by)
+    {
+        int value = Math.Clamp(Value + by, Min, Max);
+        if (value == Value) return false;
+        await Changed.InvokeAsync(value);
+        return true;
+    }
+
+    private void Stop()
+    {
+        _hold?.Cancel();
+        _hold = null;
+    }
+
+    public void Dispose() => Stop();
+}

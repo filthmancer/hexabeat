@@ -1,0 +1,241 @@
+namespace Hexabeat.Core;
+
+/// <summary>What pressing the board does while it is held. With no tool held, pressing selects.</summary>
+public abstract record Tool;
+public sealed record EngineTool(EngineKind Kind) : Tool;
+public sealed record SoundTool(Sound Sound) : Tool;
+/// <summary>Clears whole cells.</summary>
+public sealed record TrashTool : Tool;
+
+/// <summary>The two things a cell can hold.</summary>
+public enum Layer { Engine, Sound }
+
+/// <summary>One item on the board.</summary>
+public sealed record Selection(Hex At, Layer Layer);
+
+/// <summary>
+/// Placing, painting, selecting and moving items, with the same mechanics as Cloak and Adder's room editor.
+/// Takes presses and drags as cells; where they are on screen is the caller's business.
+/// </summary>
+public sealed class Editor
+{
+    private readonly World _world;
+    private readonly Dictionary<EngineKind, EngineTile> _engineBrushes =
+        Enum.GetValues<EngineKind>().ToDictionary(k => k, k => new EngineTile(k));
+    private readonly Dictionary<Sound, SoundTile> _soundBrushes = Sound.All.ToDictionary(s => s, s => new SoundTile(s));
+
+    private bool _pressed;
+    /// <summary>The last cell the press in progress was over, so each is dealt with once.</summary>
+    private Hex? _last;
+    /// <summary>The press removed what the tool places, so the drag goes on removing it.</summary>
+    private bool _erasing;
+    /// <summary>The engine item just placed, which the rest of the drag turns to face the pointer.</summary>
+    private Hex? _aiming;
+    /// <summary>The press was on the selection's own cell: letting go without dragging selects the next item there.</summary>
+    private bool _cycle;
+
+    public Editor(World world) => _world = world;
+
+    public Tool? Tool { get; private set; }
+    public Selection? Selected { get; private set; }
+    /// <summary>Whether the held tool's settings show.</summary>
+    public bool BrushOpen { get; private set; }
+    /// <summary>Whether a selected item's settings show under its name. One setting for every item.</summary>
+    public bool SettingsOpen { get; set; }
+    /// <summary>The selection is being dragged.</summary>
+    public bool Moving { get; private set; }
+
+    /// <summary>The selection was last dragged to a cell that already holds one of its layer, so it stayed behind.</summary>
+    public bool Blocked { get; private set; }
+
+    /// <summary>What a tool places, with the settings new ones get.</summary>
+    public EngineTile Brush(EngineKind kind) => _engineBrushes[kind];
+    public SoundTile Brush(Sound sound) => _soundBrushes[sound];
+    public void SetBrush(EngineTile tile) => _engineBrushes[tile.Kind] = tile;
+    public void SetBrush(SoundTile tile) => _soundBrushes[tile.Sound] = tile;
+
+    /// <summary>
+    /// A tap on a tool. Tapping the held tool again shows or hides its settings. The trash deletes the
+    /// selection if there is one, and is otherwise a tool like the others.
+    /// </summary>
+    public void Pick(Tool tool)
+    {
+        if (tool is TrashTool && Selected is not null) DeleteSelected();
+        else if (Tool != tool) { Tool = tool; BrushOpen = true; Selected = null; }
+        else if (tool is TrashTool) Tool = null;
+        else BrushOpen = !BrushOpen;
+    }
+
+    public void PutDown() => Tool = null;
+
+    /// <summary>Closes one thing: the held tool's settings, the selection's settings, then the tool or the selection.</summary>
+    public void Escape()
+    {
+        if (Tool is not null and not TrashTool && BrushOpen) BrushOpen = false;
+        else if (Tool is null && Selected is not null && SettingsOpen) SettingsOpen = false;
+        else { Tool = null; Selected = null; }
+    }
+
+    /// <summary>A press on the board. Null is a press off the grid.</summary>
+    public void Press(Hex? cell)
+    {
+        Release(cancelled: true);
+        _pressed = true;
+        Blocked = false;
+        _last = cell;
+        if (cell is not { } at || !_world.Contains(at))
+        {
+            if (Tool is null) Selected = null;
+            return;
+        }
+
+        if (Tool is null)
+        {
+            if (Selected?.At == at) _cycle = true;
+            else Selected = ItemsAt(at).FirstOrDefault();
+        }
+        else Use(Tool, at);
+    }
+
+    /// <summary>The first cell of a press with a tool.</summary>
+    private void Use(Tool tool, Hex at)
+    {
+        Selected = null;
+        // Pressing a cell that already has what the tool places removes it.
+        if (Remove(tool, at)) _erasing = true;
+        else
+        {
+            Apply(tool, at);
+            if (tool is EngineTool) _aiming = at;
+        }
+    }
+
+    /// <summary>The press moving to another cell. Returns whether anything may have changed.</summary>
+    public bool Drag(Hex? cell)
+    {
+        if (!_pressed || cell == _last) return false;
+        _last = cell;
+        _cycle = Blocked = false;
+        if (cell is not { } at) return false;
+
+        // Aiming works from off the grid too, or an emitter at the edge could not be aimed out of it.
+        if (_aiming is { } from)
+        {
+            if (from.Towards(at) is not { } dir || !_world.Engines.TryGetValue(from, out var tile)) return false;
+            _world.SetEngine(from, tile with { Dir = dir });
+            return true;
+        }
+        if (!_world.Contains(at)) return false;
+        if (Tool is null) return MoveSelected(at);
+        if (_erasing) return Remove(Tool, at);
+        // Engine items go down one to a press.
+        if (Tool is EngineTool) return false;
+        // A sound painted over the same sound leaves it, and its pitch, alone.
+        if (Tool is SoundTool s && _world.Sounds.TryGetValue(at, out var there) && there.Sound == s.Sound) return false;
+        Apply(Tool, at);
+        return true;
+    }
+
+    public void Release(bool cancelled = false)
+    {
+        if (_cycle && !cancelled && Selected is { } sel)
+        {
+            var items = ItemsAt(sel.At);
+            Selected = items.Count == 0 ? null : items[(items.IndexOf(sel) + 1) % items.Count];
+        }
+        _pressed = _erasing = _cycle = Moving = false;
+        _last = _aiming = null;
+    }
+
+    /// <summary>A tool dragged from its panel onto a cell. The new item is selected.</summary>
+    public void Drop(Tool tool, Hex cell)
+    {
+        if (!_world.Contains(cell)) return;
+        Apply(tool, cell);
+        Selected = tool switch
+        {
+            EngineTool => new(cell, Layer.Engine),
+            SoundTool => new(cell, Layer.Sound),
+            _ => null,
+        };
+    }
+
+    public void DeleteSelected()
+    {
+        if (Selected is not { } sel) return;
+        if (sel.Layer == Layer.Engine) _world.RemoveEngine(sel.At);
+        else _world.RemoveSound(sel.At);
+        Selected = null;
+    }
+
+    /// <summary>Takes up the tool for the selected item, set to paint more with the same settings.</summary>
+    public void CopySelected()
+    {
+        if (Selected is not { } sel) return;
+        if (sel.Layer == Layer.Engine && _world.Engines.TryGetValue(sel.At, out var engine))
+        {
+            SetBrush(engine);
+            Tool = new EngineTool(engine.Kind);
+        }
+        else if (sel.Layer == Layer.Sound && _world.Sounds.TryGetValue(sel.At, out var sound))
+        {
+            SetBrush(sound);
+            Tool = new SoundTool(sound.Sound);
+        }
+        else return;
+        BrushOpen = true;
+        Selected = null;
+    }
+
+    private List<Selection> ItemsAt(Hex cell)
+    {
+        var items = new List<Selection>();
+        if (_world.Engines.ContainsKey(cell)) items.Add(new(cell, Layer.Engine));
+        if (_world.Sounds.ContainsKey(cell)) items.Add(new(cell, Layer.Sound));
+        return items;
+    }
+
+    private void Apply(Tool tool, Hex cell)
+    {
+        switch (tool)
+        {
+            case EngineTool t: _world.SetEngine(cell, Brush(t.Kind)); break;
+            case SoundTool t: _world.SetSound(cell, Brush(t.Sound)); break;
+            case TrashTool:
+                _world.RemoveEngine(cell);
+                _world.RemoveSound(cell);
+                break;
+        }
+    }
+
+    /// <summary>Removes what the tool places, if it is on this cell. Returns whether anything went.</summary>
+    private bool Remove(Tool tool, Hex cell) => tool switch
+    {
+        EngineTool t => _world.Engines.TryGetValue(cell, out var e) && e.Kind == t.Kind && _world.RemoveEngine(cell),
+        SoundTool t => _world.Sounds.TryGetValue(cell, out var s) && s.Sound == t.Sound && _world.RemoveSound(cell),
+        _ => false,
+    };
+
+    /// <summary>Moves the selected item, unless the cell already holds one of its layer.</summary>
+    private bool MoveSelected(Hex to)
+    {
+        if (Selected is not { } sel) return false;
+        if (sel.Layer == Layer.Engine)
+        {
+            if (Blocked = _world.Engines.ContainsKey(to)) return false;
+            if (!_world.Engines.TryGetValue(sel.At, out var tile)) return false;
+            _world.RemoveEngine(sel.At);
+            _world.SetEngine(to, tile);
+        }
+        else
+        {
+            if (Blocked = _world.Sounds.ContainsKey(to)) return false;
+            if (!_world.Sounds.TryGetValue(sel.At, out var tile)) return false;
+            _world.RemoveSound(sel.At);
+            _world.SetSound(to, tile);
+        }
+        Selected = sel with { At = to };
+        Moving = true;
+        return true;
+    }
+}
