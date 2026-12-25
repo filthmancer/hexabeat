@@ -45,6 +45,9 @@ public sealed class Editor
     /// <summary>The selection is being dragged.</summary>
     public bool Moving { get; private set; }
 
+    /// <summary>The selection was last dragged to a cell that already holds one of its layer, so it stayed behind.</summary>
+    public bool Blocked { get; private set; }
+
     /// <summary>What a tool places, with the settings new ones get.</summary>
     public EngineTile Brush(EngineKind kind) => _engineBrushes[kind];
     public SoundTile Brush(Sound sound) => _soundBrushes[sound];
@@ -78,6 +81,7 @@ public sealed class Editor
     {
         Release(cancelled: true);
         _pressed = true;
+        Blocked = false;
         _last = cell;
         if (cell is not { } at || !_world.Contains(at))
         {
@@ -111,7 +115,7 @@ public sealed class Editor
     {
         if (!_pressed || cell == _last) return false;
         _last = cell;
-        _cycle = false;
+        _cycle = Blocked = false;
         if (cell is not { } at) return false;
 
         // Aiming works from off the grid too, or an emitter at the edge could not be aimed out of it.
@@ -218,13 +222,15 @@ public sealed class Editor
         if (Selected is not { } sel) return false;
         if (sel.Layer == Layer.Engine)
         {
-            if (_world.Engines.ContainsKey(to) || !_world.Engines.TryGetValue(sel.At, out var tile)) return false;
+            if (Blocked = _world.Engines.ContainsKey(to)) return false;
+            if (!_world.Engines.TryGetValue(sel.At, out var tile)) return false;
             _world.RemoveEngine(sel.At);
             _world.SetEngine(to, tile);
         }
         else
         {
-            if (_world.Sounds.ContainsKey(to) || !_world.Sounds.TryGetValue(sel.At, out var tile)) return false;
+            if (Blocked = _world.Sounds.ContainsKey(to)) return false;
+            if (!_world.Sounds.TryGetValue(sel.At, out var tile)) return false;
             _world.RemoveSound(sel.At);
             _world.SetSound(to, tile);
         }

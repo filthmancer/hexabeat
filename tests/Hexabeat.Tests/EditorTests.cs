@@ -60,6 +60,7 @@ public class EditorTests
         _editor.Drop(Emitter, C);
         _editor.Drop(Emitter, A);
         Stroke(A, B, C);
+        Assert.True(_editor.Blocked);
         Assert.Equal(new[] { B, C }, _world.Engines.Keys.OrderBy(h => h.Q));
         Assert.Equal(new Selection(B, Layer.Engine), _editor.Selected);
         Assert.Equal(7, _world.Sounds[A].Pitch);

@@ -3,12 +3,14 @@
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0d1014" />
     <meta name="mobile-web-app-capable" content="yes" />
     <title>Hexabeat</title>
     <base href="/" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 2 2'%3E%3Cpath d='M0-.9L.78-.45V.45L0 .9L-.78 .45V-.45z' fill='%2338bdf8'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="css/app.css" />
 </head>
 
@@ -75,6 +77,10 @@
             // Holding a finger on the grid paints; it must not do anything else.
             document.addEventListener("touchstart", e => { if (e.target instanceof Element && e.target.closest("#board")) e.preventDefault(); }, { passive: false });
 
+            // A tapped button gives the keys back to the board, so Space does not press it again.
+            document.addEventListener("click", e => { if (e.detail) e.target.closest("button")?.blur(); });
+            const keys = /^([1-9rcx ]|Enter|Escape|Delete|Backspace|Arrow(Up|Down|Left|Right))$/;
+
             let placed = null;
             // Beside the cell, never over it, and always wholly on screen; or just above the tools and their names for a held tool.
             const place = () => {
@@ -110,10 +116,14 @@
                 capture: (id, pointer) => { try { $(id).setPointerCapture(pointer); } catch { } },
                 placeByCell: (x, y) => { placed = { cell: [x, y] }; place(); },
                 placeByTools: () => { placed = {}; place(); },
+                /** One press, one call: the system's key repeat is ignored. */
                 onKey: view => document.addEventListener("keydown", e => {
-                    if (typing(e.target) || !["Delete", "Backspace", "Escape"].includes(e.key)) return;
+                    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+                    if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || !keys.test(key)) return;
+                    // A button reached with Tab keeps its own keys.
+                    if ((key === " " || key === "Enter") && e.target.closest("button")) return;
                     e.preventDefault();
-                    view.invokeMethodAsync("Key", e.key);
+                    if (!e.repeat) view.invokeMethodAsync("Key", key, e.shiftKey);
                 }),
             };
         })();

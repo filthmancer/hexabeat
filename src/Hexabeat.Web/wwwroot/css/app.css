@@ -12,7 +12,9 @@
     --text-dim: #9aa6b2;
     --focus: #3b82f6;
     --danger: #e5484d;
-    --mono: ui-monospace, Menlo, Consolas, monospace;
+    --play: #37d67a;
+    --sign: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
     color-scheme: dark;
 }
 
@@ -46,7 +48,7 @@ html, body {
 }
 
 header { display: flex; align-items: center; height: 34px; flex: none; }
-h1 { margin: 0 auto 0 0; padding: 0 6px; font: 600 15px var(--mono); }
+h1 { margin: 0 auto 0 0; padding: 0 6px; font: 600 20px var(--sign); }
 
 /* Buttons, sizes and popups follow Cloak and Adder's room editor. */
 button, select { font: inherit; color: var(--text); background: var(--button); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
@@ -63,6 +65,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 /* The grid stops above the footer boxes and their names, so they never cover it. */
 #board { display: block; width: 100%; height: calc(100% - 62px); touch-action: none; cursor: crosshair; }
 .sel-ring { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
+.cursor { fill: none; stroke: #fff; stroke-width: .08; stroke-dasharray: .16 .12; pointer-events: none; }
 .drop { fill: rgba(255,255,255,.18); stroke: #fff; stroke-width: .08; pointer-events: none; }
 .floor { fill: var(--floor); }
 .engine-core { fill: var(--accent); }
@@ -75,6 +78,14 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 /* A sound going off. */
 .hit { fill: var(--sound); animation: hit .5s ease-out both; }
 @keyframes hit { from { opacity: .9; } to { opacity: 0; } }
+/* With motion off they show at one strength for as long as they last, then go. */
+.still :is(.pulse, .hit) { animation-timing-function: step-end; }
+.still .pulse { animation-name: pulse-still; }
+@keyframes pulse-still { from, to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+    .pulse, .hit { animation-timing-function: step-end; }
+    .pulse { animation-name: pulse-still; }
+}
 
 /* The footer: boxes 40px tall on the bottom edge, each group of tools with its name above. */
 .dock { position: absolute; z-index: 5; left: 0; bottom: 0; display: flex; align-items: flex-end; gap: 6px; max-width: calc(100% - 52px); }
@@ -84,6 +95,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .dock-name { position: absolute; left: 1px; bottom: 100%; margin-bottom: 4px; font: 11px var(--mono); color: var(--text-dim); white-space: nowrap; pointer-events: none; }
 .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 8px; }
 .dock-play { position: absolute; z-index: 5; right: 0; bottom: 0; }
+.dock-play .play { background: var(--play); border-color: var(--play); color: var(--void); }
 .dock-play .dock-name { left: auto; right: 1px; }
 #tools [aria-expanded="true"] .chev { transform: rotate(180deg); }
 .tool { touch-action: none; cursor: grab; }
@@ -124,7 +136,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .stepper .val { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font: 600 12px var(--mono); color: var(--text); }
 
 /* The global settings popup. */
-.menu { position: relative; display: inline-flex; }
+.menu { position: relative; display: inline-flex; gap: 6px; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 10; }
 .menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 11; display: grid; gap: 4px; padding: 6px; min-width: 240px;
     max-height: calc(100dvh - 70px); overflow-y: auto; background: #1a2027; border: 1px solid #47525e; border-radius: 8px; }
@@ -134,6 +146,14 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .menu-section[aria-expanded="true"]::before { content: "▾ "; }
 .menu-section-body { display: grid; gap: 4px; padding: 0 4px 6px 12px; }
 .menu-section-body .num { font-size: 13px; }
+
+.menu-section-body button[role="switch"] { text-align: left; font-size: 13px; }
+
+.help { position: absolute; right: 0; top: calc(100% + 6px); z-index: 11; box-sizing: border-box; width: min(380px, calc(100vw - 16px)); max-height: calc(100dvh - 70px); overflow-y: auto;
+    padding: 12px; background: #1a2027; border: 1px solid #47525e; border-radius: 8px; font-size: 14px; line-height: 1.4; }
+.help h2 { margin: 0 0 6px; font-size: 15px; }
+.help ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+@media (hover: none) { .help .keys { display: none; } }
 
 /* Messages float over the page so they never push the grid down. */
 .toast { position: fixed; z-index: 9; top: calc(50px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); margin: 0; padding: 8px 12px; width: max-content; max-width: 92vw;

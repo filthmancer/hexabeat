@@ -13,8 +13,12 @@ Placing and editing work as in Cloak and Adder's room editor:
 - **Item settings:** a selected item's popup has buttons for its settings, copy (paint more like it) and delete. Emitters also have
   one that turns them a sixth clockwise.
 - **Trash:** deletes the selected item, or with none selected clears every cell you tap or drag over.
-- **Keys:** Delete removes the selected item, Esc closes a popup, then puts down the tool or selection.
-- **⋯** has the global settings, tempo and volume, which are saved on the device.
+- **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 and 2 pick the tools,
+  X the trash. R turns, C copies, Delete deletes, Space plays and pauses. Esc closes a popup, then puts down the tool or selection.
+- **i** shows how to play. **⋯** has the global settings (tempo, volume, motion), which are saved on the device.
+
+The UI follows Cloak and Adder's
+[design bible](https://github.com/filthmancer/cloak-and-adder/blob/main/docs/design-bible.md).
 
 The items:
 
