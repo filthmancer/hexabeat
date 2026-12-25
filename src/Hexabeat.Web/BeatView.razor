@@ -1,0 +1,199 @@
+@implements IDisposable
+@inject IJSRuntime JS
+
+<div class="app">
+    <header>
+        <h1>Hexabeat</h1>
+        <label class="tempo">
+            <input type="range" min="60" max="200" step="5" value="@_bpm" @oninput="OnTempo" aria-label="Tempo" />
+            <span>@_bpm bpm</span>
+        </label>
+        <button class="play" @onclick="TogglePlay" aria-label="@(_playing ? "Pause" : "Play")">
+            <svg viewBox="0 0 24 24"><path d="@(_playing ? "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" : "M8 5l11 7-11 7z")" /></svg>
+        </button>
+    </header>
+
+    <svg class="board" viewBox="@HexShape.ViewBox(_world.Radius)" preserveAspectRatio="xMidYMid meet">
+        @foreach (var cell in _world.Cells)
+        {
+            <g @key="cell" class="cell" transform="@HexShape.Translate(cell)" data-cell="@cell.Q,@cell.R" @onclick="() => Tap(cell)">
+                <polygon points="@CellPoints" class="floor" />
+                @if (_pulsing.Contains(cell))
+                {
+                    <polygon @key="_shown.Step" points="@CellPoints" class="pulse" style="animation-duration: @(StepSeconds)s" />
+                }
+                @if (_world.Sounds.TryGetValue(cell, out var sound))
+                {
+                    <g class="sound-@sound.Id">
+                        @if (_lastHit.TryGetValue(cell, out int hitStep))
+                        {
+                            <polygon @key="hitStep" points="@CellPoints" class="hit" />
+                        }
+                        <polygon points="@BorderPoints" pathLength="60" class="sound-border" />
+                    </g>
+                }
+                @if (_world.Engines.TryGetValue(cell, out var tile))
+                {
+                    <EngineIcon Kind="tile.Kind" Dir="tile.Dir" />
+                }
+            </g>
+        }
+    </svg>
+
+    <div class="panels">
+        <section>
+            <h2>Engine</h2>
+            <div class="items">
+                @foreach (var kind in Enum.GetValues<EngineKind>())
+                {
+                    <button class="item" aria-pressed="@Pressed(new EngineTool(kind))" @onclick="() => _tool = new EngineTool(kind)">
+                        <svg viewBox="-1 -1 2 2">
+                            <polygon points="@BorderPoints" class="floor" />
+                            <EngineIcon Kind="kind" />
+                        </svg>
+                        @kind
+                    </button>
+                }
+                <button class="item" aria-pressed="@Pressed(new EraseEngine())" aria-label="Erase engine" @onclick="() => _tool = new EraseEngine()">
+                    @EraseIcon
+                    Erase
+                </button>
+            </div>
+        </section>
+        <section>
+            <h2>Sounds</h2>
+            <div class="items">
+                @foreach (var sound in Sound.All)
+                {
+                    <button class="item" aria-pressed="@Pressed(new SoundTool(sound))" @onclick="() => _tool = new SoundTool(sound)">
+                        <svg viewBox="-1 -1 2 2" class="sound-@sound.Id">
+                            <polygon points="@BorderPoints" class="floor" />
+                            <polygon points="@BorderPoints" pathLength="60" class="sound-border" />
+                        </svg>
+                        @sound.Name
+                    </button>
+                }
+                <button class="item" aria-pressed="@Pressed(new EraseSound())" aria-label="Erase sound" @onclick="() => _tool = new EraseSound()">
+                    @EraseIcon
+                    Erase
+                </button>
+            </div>
+        </section>
+    </div>
+</div>
+
+@code {
+    /// <summary>What a tap on the board does.</summary>
+    private abstract record Tool;
+    private sealed record EngineTool(EngineKind Kind) : Tool;
+    private sealed record SoundTool(Sound Sound) : Tool;
+    private sealed record EraseEngine : Tool;
+    private sealed record EraseSound : Tool;
+
+    private static readonly string CellPoints = HexShape.Points(.95);
+    private static readonly string BorderPoints = HexShape.Points(.82);
+
+    private static readonly RenderFragment EraseIcon =
+        @<svg viewBox="-1 -1 2 2"><path d="M-.35 -.35L.35 .35M.35 -.35L-.35 .35" class="erase" /></svg>;
+
+    /// <summary>How far ahead of the audio clock steps are worked out, so a late timer never makes a note late.</summary>
+    private const double LookaheadSeconds = .1;
+
+    private readonly World _world = new(4);
+    private readonly CancellationTokenSource _stop = new();
+    /// <summary>Steps worked out and handed to the audio, waiting for their time to be shown.</summary>
+    private readonly Queue<(double At, Frame Frame)> _ahead = new();
+    private readonly Dictionary<Hex, int> _lastHit = new();
+    private IJSInProcessRuntime _js = null!;
+    private Tool _tool = new EngineTool(EngineKind.Emitter);
+    private Frame _shown = new(-1, Array.Empty<Pulse>(), Array.Empty<Hit>());
+    private HashSet<Hex> _pulsing = new();
+    private double _nextStepAt;
+    private bool _playing = true;
+    private int _bpm = 120;
+
+    /// <summary>Two steps to a beat.</summary>
+    private double StepSeconds => 30.0 / _bpm;
+
+    private string Pressed(Tool tool) => _tool == tool ? "true" : "false";
+
+    protected override void OnInitialized()
+    {
+        _js = (IJSInProcessRuntime)JS;
+        _ = RunClock();
+    }
+
+    private void OnTempo(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int bpm)) _bpm = bpm;
+    }
+
+    private void TogglePlay() => _playing = !_playing;
+
+    private void Tap(Hex cell)
+    {
+        switch (_tool)
+        {
+            case EngineTool t: _world.PlaceEngine(cell, t.Kind); break;
+            case SoundTool t:
+                _world.PlaceSound(cell, t.Sound);
+                _lastHit.Remove(cell);
+                break;
+            case EraseEngine: _world.RemoveEngine(cell); break;
+            case EraseSound:
+                _world.RemoveSound(cell);
+                _lastHit.Remove(cell);
+                break;
+        }
+    }
+
+    private async Task RunClock()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_stop.Token)) Tick();
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void Tick()
+    {
+        // The audio clock is the only clock. Browsers hold it still until the first tap on the page.
+        double now = _js.Invoke<double>("hexabeat.now");
+        if (now < 0) return;
+
+        if (_playing)
+        {
+            // After a pause, or a spell with the tab asleep, carry on from here rather than rush to catch up.
+            if (_nextStepAt < now) _nextStepAt = now + .02;
+            while (_nextStepAt < now + LookaheadSeconds)
+            {
+                var frame = _world.Advance();
+                foreach (var hit in frame.Hits)
+                {
+                    _js.InvokeVoid("hexabeat.play", hit.Sound.Wave, hit.Sound.Frequency, hit.Sound.Seconds, _nextStepAt);
+                }
+                _ahead.Enqueue((_nextStepAt, frame));
+                _nextStepAt += StepSeconds;
+            }
+        }
+
+        bool changed = false;
+        while (_ahead.TryPeek(out var next) && next.At <= now)
+        {
+            Show(_ahead.Dequeue().Frame);
+            changed = true;
+        }
+        if (changed) StateHasChanged();
+    }
+
+    private void Show(Frame frame)
+    {
+        _shown = frame;
+        _pulsing = frame.Pulses.Select(p => p.At).ToHashSet();
+        foreach (var hit in frame.Hits) _lastHit[hit.At] = frame.Step;
+    }
+
+    public void Dispose() => _stop.Cancel();
+}

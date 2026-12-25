@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1014" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Hexabeat</title>
+    <base href="/" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 2 2'%3E%3Cpath d='M0-.9L.78-.45V.45L0 .9L-.78 .45V-.45z' fill='%2338bdf8'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="css/app.css" />
+</head>
+
+<body>
+    <div id="app">
+        <p class="status">Loading…</p>
+    </div>
+
+    <div id="blazor-error-ui">
+        Something went wrong.
+        <a href="" class="reload">Reload</a>
+        <a class="dismiss">✕</a>
+    </div>
+    <script>
+        // The audio output. What to play and when is decided in C# (BeatView.razor).
+        window.hexabeat = (() => {
+            let ctx, out;
+            // Browsers only let sound start from a tap or key press. Safari also stops it after a call or a
+            // spell in the background, so every tap makes sure it is running.
+            const wake = () => {
+                if (!ctx) {
+                    // Without this an iPhone's silent switch mutes the page.
+                    if (navigator.audioSession) navigator.audioSession.type = "playback";
+                    ctx = new AudioContext({ latencyHint: "interactive" });
+                    // Many notes at once are squashed rather than clipped.
+                    out = ctx.createDynamicsCompressor();
+                    out.connect(ctx.destination);
+                }
+                if (ctx.state !== "running") ctx.resume().catch(() => { });
+            };
+            document.addEventListener("click", wake, true);
+            document.addEventListener("keydown", wake, true);
+            return {
+                /** Seconds on the audio clock, or -1 while it is not running. */
+                now: () => ctx && ctx.state === "running" ? ctx.currentTime : -1,
+                play: (wave, frequency, seconds, at) => {
+                    const osc = ctx.createOscillator(), gain = ctx.createGain();
+                    osc.type = wave;
+                    osc.frequency.value = frequency;
+                    // A short ramp at each end, so the note does not click.
+                    gain.gain.setValueAtTime(0, at);
+                    gain.gain.linearRampToValueAtTime(.3, at + .005);
+                    gain.gain.exponentialRampToValueAtTime(.001, at + seconds);
+                    osc.connect(gain).connect(out);
+                    osc.start(at);
+                    osc.stop(at + seconds);
+                },
+            };
+        })();
+    </script>
+    <script src="_framework/blazor.webassembly.js"></script>
+</body>
+
+</html>

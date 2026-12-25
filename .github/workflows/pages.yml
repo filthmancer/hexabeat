@@ -1,0 +1,47 @@
+# Builds the app and serves it from GitHub Pages so it can be used on a phone.
+# One-time setup: repository Settings > Pages > Source: "GitHub Actions".
+name: Deploy to GitHub Pages
+
+# Deploys only when started by hand: Actions > Deploy to GitHub Pages > Run workflow, or
+# `gh workflow run pages.yml`.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet publish src/Hexabeat.Web -c Release -o publish
+      # Pages serves the site from /<repo-name>/ rather than the domain root.
+      - run: |
+          sed -i 's|<base href="/" />|<base href="/${{ github.event.repository.name }}/" />|' publish/wwwroot/index.html
+          # A new URL for the stylesheet each deploy, so a browser (Safari above all) never runs the new app with old styles.
+          sed -i 's|href="css/app.css"|href="css/app.css?v=${{ github.sha }}"|' publish/wwwroot/index.html
+          grep -q 'css/app.css?v=' publish/wwwroot/index.html
+          cp publish/wwwroot/index.html publish/wwwroot/404.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: publish/wwwroot
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

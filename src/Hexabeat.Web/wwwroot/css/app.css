@@ -1,0 +1,83 @@
+/* Whitebox look: flat fills only. Colours live here so they are easy to swap for real art later. */
+:root {
+    --void: #0d1014;
+    --panel: #161b21;
+    --floor: #232a31;
+    --floor-hover: #2d363f;
+    --line: #3a4550;
+    --pulse: #e8edf2;
+    --accent: #f5c542;
+    --text: #e8edf2;
+    --text-dim: #9aa6b2;
+    color-scheme: dark;
+}
+
+/* Sounds: each has its own border colour and pattern. A border is 60 long, 10 to a side starting at the top
+   corner, so dashes that add up to 10, 5 or 2 sit the same on every side. */
+.sound-sine { --sound: #38bdf8; --pattern: 6 4; --shift: 3; }
+
+html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--void);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    overscroll-behavior: none;
+}
+
+#app { height: 100%; }
+.status { padding: 24px; text-align: center; }
+
+.app {
+    box-sizing: border-box;
+    height: 100dvh;
+    display: flex; flex-direction: column; gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+header { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 720px; margin: 0 auto; }
+h1 { margin: 0 auto 0 0; font-size: 18px; }
+.tempo { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font-size: 14px; }
+.tempo input { width: 110px; accent-color: var(--accent); }
+.tempo span { min-width: 60px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+button { font: inherit; color: inherit; background: var(--floor); border: 2px solid transparent; border-radius: 8px; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.play { width: 44px; height: 44px; padding: 8px; }
+.play svg { display: block; fill: var(--text); }
+
+.board { flex: 1; min-height: 0; width: 100%; }
+.cell { cursor: pointer; }
+.floor { fill: var(--floor); }
+.engine-core { fill: var(--accent); }
+.engine-line { fill: none; stroke: var(--accent); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
+.sound-border { fill: none; stroke: var(--sound); stroke-width: .15; stroke-dasharray: var(--pattern); stroke-dashoffset: var(--shift); }
+.erase { fill: none; stroke: var(--text-dim); stroke-width: .14; stroke-linecap: round; }
+
+/* A signal on a cell, fading over the step it is there. */
+.pulse { fill: var(--pulse); animation: pulse ease-out both; }
+@keyframes pulse { from { opacity: .75; } to { opacity: .12; } }
+/* A sound going off. */
+.hit { fill: var(--sound); animation: hit .5s ease-out both; }
+@keyframes hit { from { opacity: .9; } to { opacity: 0; } }
+
+.panels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 720px; margin: 0 auto; }
+section { background: var(--panel); border-radius: 12px; padding: 10px; min-width: 0; }
+h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--text-dim); }
+.items { display: flex; flex-wrap: wrap; gap: 8px; }
+.item { width: 72px; padding: 6px 4px; font-size: 13px; }
+.item svg { display: block; width: 40px; height: 40px; margin: 0 auto 4px; }
+.item .floor { fill: var(--line); }
+.item[aria-pressed="true"] { border-color: var(--text); }
+
+@media (hover: hover) {
+    .cell:hover .floor, button:hover { fill: var(--floor-hover); background: var(--floor-hover); }
+}
+
+#blazor-error-ui { display: none; position: fixed; inset: auto 0 0; padding: 12px; background: #7f1d1d; }
+#blazor-error-ui .dismiss { float: right; cursor: pointer; }
