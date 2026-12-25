@@ -12,13 +12,15 @@ public readonly record struct Way(HexDir Dir, int Weight = 1)
 /// <param name="Ways">At least one, each in its own direction. Only an arrow can have more than one.</param>
 /// <param name="Every">Steps from one signal to the next.</param>
 /// <param name="Offset">Steps into each round that the signal goes out: 0 up to, not including, <paramref name="Every"/>.</param>
-public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Every = EngineTile.DefaultEvery, int Offset = 0)
+/// <param name="Life">Steps a signal takes from the emitter before it dies.</param>
+public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife)
 {
     public const int DefaultEvery = 4 * World.StepsPerBeat, MaxEvery = 16 * World.StepsPerBeat;
+    public const int DefaultLife = 16, MaxLife = 64;
     public const int MaxWays = 6;
 
-    public EngineTile(EngineKind kind, HexDir dir = HexDir.E, int Every = DefaultEvery, int Offset = 0)
-        : this(kind, new[] { new Way(dir) }, Every, Offset) { }
+    public EngineTile(EngineKind kind, HexDir dir = HexDir.E, int Every = DefaultEvery, int Offset = 0, int Life = DefaultLife)
+        : this(kind, new[] { new Way(dir) }, Every, Offset, Life) { }
 
     public HexDir Dir => Ways[0].Dir;
     public int TotalWeight => Ways.Sum(w => w.Weight);

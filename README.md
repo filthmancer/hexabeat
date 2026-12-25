@@ -27,13 +27,14 @@ The items:
 - **Emitter** (engine): sends out a signal every so many beats (**Every**, half a beat to 16, default 4) starting from its **First beat**,
   in steps of half a beat. Every 2 from beat 2 is the backbeat. All emitters count from the same beat 1, and the beat now playing
   shows above the play button. The signal starts on the emitter's own cell and steps one cell at a time the way it points.
+  It dies after taking as many steps as the emitter's **Life** (1 to 64, default 16).
 - **Arrow** (engine): sends a signal that lands on it off in a new direction. It has one to six directions, each with a **weight** from 1 to 9,
   and every signal takes one at random by weight.
 - **Sine** (sound): a sine tone at 440 Hz, with a **Pitch** of -12 to +12 semitones for each tile.
 - A signal landing on a cell with a sound plays it, on that step. That includes the emitter's own cell.
   Signals pass through each other and through emitters.
-- At the sides of the grid a signal turns back the way it came on the next step. Signals from one emitter that end up on the same cell
-  going the same way become one. Changing, moving or removing an emitter takes back the signals it sent.
+- At the sides of the grid a signal turns back the way it came on the next step. Signals that end up on the same cell
+  going the same way become one, with the longer life of the two.
 - Two steps make a beat, so at 120 bpm a step is 250 ms.
 
 Browsers only allow sound after a tap, so the clock starts with your first tap on the page.

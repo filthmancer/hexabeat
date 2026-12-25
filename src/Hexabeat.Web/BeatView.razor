@@ -22,7 +22,7 @@
                 <div class="help" id="help">
                     <h2>How to play</h2>
                     <ul>
-                        <li>Emitters send signals across the grid, and they turn back at its sides. Arrows send them another way. A signal landing on a sound plays it.</li>
+                        <li>Emitters send signals across the grid, turning back at its sides until their life runs out. Arrows send them another way. A signal landing on a sound plays it.</li>
                         <li>Tap a tool, then a cell, or drag it there. Drag to paint sounds, or from a new emitter or arrow to aim it. Tap an item with its own tool to remove it.</li>
                         <li>Put the tool down to select. Tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions.</li>
                         <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
@@ -305,6 +305,7 @@
         </label>
         <NumberField Label="Every, beats" Value="tile.Every" Shown="@Beats(tile.Every)" Min="1" Max="EngineTile.MaxEvery" Changed="v => set(tile.WithEvery(v))" />
         <NumberField Label="First beat" Value="tile.Offset" Shown="@Beats(tile.Offset + World.StepsPerBeat)" Min="0" Max="tile.Every - 1" Changed="v => set(tile with { Offset = v })" />
+        <NumberField Label="Life, steps" Value="tile.Life" Min="1" Max="EngineTile.MaxLife" Changed="v => set(tile with { Life = v })" />
         <p class="hint">Emits on beats @string.Join(", ", Enumerable.Range(0, 4).Select(i => Beats(tile.Offset + i * tile.Every + World.StepsPerBeat)))…</p>
     };
 

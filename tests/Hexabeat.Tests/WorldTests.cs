@@ -27,13 +27,22 @@ public class WorldTests
     }
 
     [Fact]
-    public void Reflected_pulses_do_not_pile_up_and_go_with_their_emitter()
+    public void Pulses_do_not_pile_up()
     {
         var world = new World(3);
-        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 1));
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 1, Life: EngineTile.MaxLife));
         world.SetEngine(new Hex(2, 0), new EngineTile(EngineKind.Arrow, Enum.GetValues<HexDir>().Select(d => new Way(d)).ToArray()));
         for (int i = 0; i < 2000; i++) Assert.True(world.Advance().Pulses.Count <= 6 * world.Cells.Count);
-        world.RemoveEngine(new Hex(0, 0));
+    }
+
+    [Fact]
+    public void A_pulse_dies_after_the_steps_its_emitter_gives_it()
+    {
+        var world = new World(3);
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Life: 5));
+        // The step it is sent, then five more: out to the side and two back.
+        for (int i = 0; i < 5; i++) world.Advance();
+        Assert.Equal(new Hex(1, 0), Assert.Single(world.Advance().Pulses).At);
         Assert.Empty(world.Advance().Pulses);
     }
 
