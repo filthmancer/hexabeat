@@ -25,8 +25,9 @@
                         <li>Emitters send signals across the grid, turning back at its sides until their life runs out. Arrows send them another way. A signal landing on a sound plays it.</li>
                         <li>Tap a tool, then a cell, or drag it there, to place one item. As you place it, drag to aim an emitter or arrow, or up and down to set a sound's pitch.</li>
                         <li>With no tool picked, tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions, or a sound up or down to change its pitch.</li>
+                        <li>The button beside play moves everything on by one step, sounds and all, then waits.</li>
                         <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
-                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 3 are the tools, X the trash, R turns, + and - change pitch, C copies, Delete deletes, Space plays, Esc backs out.</li>
+                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 3 are the tools, X the trash, R turns, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
                     </ul>
                 </div>
             }
@@ -180,9 +181,10 @@
         </div>
         <div class="dock-box dock-play">
             <span class="dock-name">Beat @(Math.Max(0, _shown.Step) / World.StepsPerBeat + 1)</span>
-            <button type="button" class="sq play" @onclick="() => _playing = !_playing" aria-label="@(_playing ? "Pause" : "Play")">
+            <button type="button" class="sq play" @onclick="TogglePlay" aria-label="@(_playing ? "Pause" : "Play")">
                 <Icon Name="@(_playing ? "pause" : "play")" />
             </button>
+            <button type="button" class="sq" id="step" @onclick="StepOnce" aria-label="Step" title="Pause and play one step"><Icon Name="step" /></button>
         </div>
     </div>
 
@@ -268,6 +270,8 @@
     /// <summary>The <see cref="World.Version"/> that is in storage.</summary>
     private int _savedVersion;
     private bool _playing = true;
+    /// <summary>One step to take while paused. It waits here if the audio clock is not running yet.</summary>
+    private bool _stepDue;
     private bool _menuOpen, _helpOpen, _toolsHidden, _pressing, _skipRender;
     private ToolDrag? _toolDrag;
     private PitchDrag? _pitchDrag;
@@ -347,12 +351,14 @@
     private RenderFragment SoundFields(SoundTile tile, Action<SoundTile> set) => __builder =>
     {
         <NumberField Label="Pitch" Value="tile.Pitch" Shown="@PitchText(tile)" Min="SoundTile.MinPitch" Max="SoundTile.MaxPitch"
-                     Changed="v => SetPitch(tile with { Pitch = v }, set)" />
-        <p class="hint">Semitones. Plays @tile.Note.</p>
+                     Changed="v => SetAndHear(tile with { Pitch = v }, set)" />
+        <NumberField Label="Length" Value="tile.Length" Shown="@FormattableString.Invariant($"{tile.Beats:0.##}")" Min="1" Max="SoundTile.MaxLength"
+                     Changed="v => SetAndHear(tile with { Length = v }, set)" />
+        <p class="hint">Plays @tile.Note. Pitch is in semitones, length in beats.</p>
     };
 
-    /// <summary>Sets a pitch and plays it, to hear what it is.</summary>
-    private void SetPitch(SoundTile tile, Action<SoundTile> set)
+    /// <summary>Sets a sound's settings and plays it, to hear what they do.</summary>
+    private void SetAndHear(SoundTile tile, Action<SoundTile> set)
     {
         set(tile);
         PlayNow(tile);
@@ -360,8 +366,7 @@
 
     private void PlayNow(SoundTile tile)
     {
-        double now = _js.Invoke<double>("hexabeat.now");
-        if (now >= 0) Play(tile, now);
+        if (_js.Invoke<double>("hexabeat.now") >= 0) _js.InvokeVoid("hexabeat.preview", tile.Sound.Wave, tile.Frequency, Seconds(tile));
     }
 
     /// <summary>The pitch keys: the selected sound, or what the held sound tool places.</summary>
@@ -375,7 +380,7 @@
         };
         if (tile is null || set is null) return;
         int pitch = Math.Clamp(tile.Pitch + by, SoundTile.MinPitch, SoundTile.MaxPitch);
-        if (pitch != tile.Pitch) SetPitch(tile with { Pitch = pitch }, set);
+        if (pitch != tile.Pitch) SetAndHear(tile with { Pitch = pitch }, set);
     }
 
     private static string PitchText(SoundTile tile) => tile.Pitch > 0 ? $"+{tile.Pitch}" : tile.Pitch.ToString();
@@ -610,7 +615,8 @@
                 else _editor.Escape();
                 break;
             case "Delete" or "Backspace": _editor.DeleteSelected(); break;
-            case " ": _playing = !_playing; break;
+            case " ": TogglePlay(); break;
+            case ".": StepOnce(); break;
             case "r": TurnSelected(); break;
             case "c": CopySelected(); break;
             case "+" or "=": StepPitch(1); break;
@@ -728,13 +734,13 @@
         {
             // After a pause, or a spell with the tab asleep, carry on from here rather than rush to catch up.
             if (_nextStepAt < now) _nextStepAt = now + .02;
-            while (_nextStepAt < now + LookaheadSeconds)
-            {
-                var frame = _world.Advance();
-                foreach (var hit in frame.Hits) Play(hit.Tile, _nextStepAt);
-                _ahead.Enqueue((_nextStepAt, frame));
-                _nextStepAt += StepSeconds;
-            }
+            while (_nextStepAt < now + LookaheadSeconds) Advance();
+        }
+        else if (_stepDue)
+        {
+            _stepDue = false;
+            _nextStepAt = Math.Max(_nextStepAt, now);
+            Advance();
         }
 
         bool changed = false;
@@ -746,8 +752,32 @@
         if (changed) StateHasChanged();
     }
 
-    private void Play(SoundTile tile, double at) =>
-        _js.InvokeVoid("hexabeat.play", tile.Sound.Wave, tile.Frequency, tile.Sound.Seconds, at);
+    /// <summary>Works out the next step and hands it to the audio.</summary>
+    private void Advance()
+    {
+        var frame = _world.Advance();
+        foreach (var hit in frame.Hits) _js.InvokeVoid("hexabeat.play", hit.Tile.Sound.Wave, hit.Tile.Frequency, Seconds(hit.Tile), _nextStepAt);
+        _ahead.Enqueue((_nextStepAt, frame));
+        _nextStepAt += StepSeconds;
+    }
+
+    private double Seconds(SoundTile tile) => tile.Beats * 60 / _settings.Bpm;
+
+    private void TogglePlay()
+    {
+        _playing = !_playing;
+        _stepDue = false;
+    }
+
+    /// <summary>Pauses, if playing, and takes one step.</summary>
+    private void StepOnce()
+    {
+        // Paused, it comes at once. While playing, it comes in time after the last one.
+        if (!_playing && _ahead.Count == 0) _nextStepAt = 0;
+        _playing = false;
+        _stepDue = true;
+        Tick();
+    }
 
     private void Show(Frame frame)
     {

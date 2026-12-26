@@ -96,7 +96,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 }
 
 /* The footer: boxes 40px tall on the bottom edge, each group of tools with its name above. */
-.dock { position: absolute; z-index: 5; left: 0; bottom: 0; display: flex; align-items: flex-end; gap: 6px; max-width: calc(100% - 52px); }
+.dock { position: absolute; z-index: 5; left: 0; bottom: 0; display: flex; align-items: flex-end; gap: 6px; max-width: calc(100% - 86px); }
 .dock-box { position: relative; box-sizing: border-box; height: 40px; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 4px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
 .dock-box .sq { width: 30px; height: 30px; }

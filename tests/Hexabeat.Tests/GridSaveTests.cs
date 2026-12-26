@@ -12,7 +12,7 @@ public class GridSaveTests
     {
         _world.SetEngine(new(0, 0), new EngineTile(EngineKind.Emitter, HexDir.NW, Every: 6, Offset: 3, Life: 40));
         _world.SetEngine(new(-1, 2), new EngineTile(EngineKind.Arrow, new[] { new Way(HexDir.W, 5), new Way(HexDir.SE) }));
-        _world.SetSound(new(0, 0), new SoundTile(Sound.Sine, -7));
+        _world.SetSound(new(0, 0), new SoundTile(Sound.Sine, -7, 10));
 
         var back = new World(3);
         GridSave.Read(back, GridSave.Write(_world));
@@ -41,8 +41,16 @@ public class GridSaveTests
     [Fact]
     public void Settings_out_of_range_are_brought_within_it()
     {
-        GridSave.Read(_world, """{"Engines":[{"Q":0,"R":0,"Kind":"Emitter","Ways":[{"Dir":"E","Weight":0}],"Every":0,"Offset":5,"Life":999}]}""");
+        GridSave.Read(_world, """{"Engines":[{"Q":0,"R":0,"Kind":"Emitter","Ways":[{"Dir":"E","Weight":0}],"Every":0,"Offset":5,"Life":999}],"Sounds":[{"Q":0,"R":0,"Sound":"sine","Pitch":99,"Length":0}]}""");
         var tile = _world.Engines[new(0, 0)];
         Assert.Equal((1, 0, EngineTile.MaxLife, 1), (tile.Every, tile.Offset, tile.Life, tile.TotalWeight));
+        Assert.Equal(new SoundTile(Sound.Sine, SoundTile.MaxPitch, 1), _world.Sounds[new(0, 0)]);
+    }
+
+    [Fact]
+    public void A_sound_saved_before_it_had_a_length_gets_the_default()
+    {
+        GridSave.Read(_world, """{"Sounds":[{"Q":0,"R":0,"Sound":"sine","Pitch":3}]}""");
+        Assert.Equal(new SoundTile(Sound.Sine, 3), _world.Sounds[new(0, 0)]);
     }
 }

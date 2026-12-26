@@ -9,12 +9,12 @@ public static class GridSave
     private sealed record Grid(List<Engine?>? Engines, List<Note?>? Sounds);
     private sealed record Engine(int Q, int R, string? Kind, List<Facing?>? Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife);
     private sealed record Facing(string? Dir, int Weight = 1);
-    private sealed record Note(int Q, int R, string? Sound, int Pitch = 0);
+    private sealed record Note(int Q, int R, string? Sound, int Pitch = 0, int Length = SoundTile.DefaultLength);
 
     public static string Write(World world) => JsonSerializer.Serialize(new Grid(
         world.Engines.Select(e => (Engine?)new Engine(e.Key.Q, e.Key.R, e.Value.Kind.ToString(),
             e.Value.Ways.Select(w => (Facing?)new Facing(w.Dir.ToString(), w.Weight)).ToList(), e.Value.Every, e.Value.Offset, e.Value.Life)).ToList(),
-        world.Sounds.Select(s => (Note?)new Note(s.Key.Q, s.Key.R, s.Value.Sound.Id, s.Value.Pitch)).ToList()));
+        world.Sounds.Select(s => (Note?)new Note(s.Key.Q, s.Key.R, s.Value.Sound.Id, s.Value.Pitch, s.Value.Length)).ToList()));
 
     /// <summary>
     /// Puts saved items on the grid. Settings out of range are brought within it, and items this version does not know
@@ -42,7 +42,8 @@ public static class GridSave
         foreach (var s in grid?.Sounds ?? new())
         {
             if (s is null || Sound.All.FirstOrDefault(x => x.Id == s.Sound) is not { } sound) continue;
-            world.SetSound(new(s.Q, s.R), new SoundTile(sound, Math.Clamp(s.Pitch, SoundTile.MinPitch, SoundTile.MaxPitch)));
+            world.SetSound(new(s.Q, s.R), new SoundTile(sound,
+                Math.Clamp(s.Pitch, SoundTile.MinPitch, SoundTile.MaxPitch), Math.Clamp(s.Length, 1, SoundTile.MaxLength)));
         }
     }
 

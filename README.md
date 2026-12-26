@@ -19,7 +19,8 @@ Placing and editing work much as in Cloak and Adder's room editor:
   side if the grid ends there. Drag a node to change that direction. Two that meet swap places.
 - **Trash:** deletes the selected item, or with none selected clears every cell you tap or drag over.
 - **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 3 pick the tools,
-  X the trash. R turns, + and - change pitch, C copies, Delete deletes, Space plays and pauses. Esc closes a popup, then puts down the tool or selection.
+  X the trash. R turns, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
+- **Step:** the button beside play/pause takes one step, playing its sounds, and waits. While playing it pauses first.
 - **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
 - **i** shows how to play. **⋯** has the global settings (tempo, volume, motion), which are saved on the device.
 
@@ -34,7 +35,8 @@ The items:
   It dies after taking as many steps as the emitter's **Life** (1 to 64, default 16).
 - **Arrow** (engine): sends a signal that lands on it off in a new direction. It has one to six directions, each with a **weight** from 1 to 9,
   and every signal takes one at random by weight.
-- **Sine** (sound): a sine tone at 440 Hz, with a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high).
+- **Sine** (sound): a sine tone at 440 Hz, with a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
+  and a **Length** of a quarter of a beat to 8 beats (default 1), which is how long the note takes to die away. It follows the tempo.
 - A signal landing on a cell with a sound plays it, on that step. That includes the emitter's own cell.
   Signals pass through each other and through emitters.
 - At the sides of the grid a signal turns back the way it came on the next step. Signals that end up on the same cell

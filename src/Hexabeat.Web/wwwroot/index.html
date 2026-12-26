@@ -27,7 +27,7 @@
     <script>
         // The audio output. What to play and when is decided in C# (BeatView.razor).
         window.hexabeat = (() => {
-            let ctx, out, master, volume = 1;
+            let ctx, out, master, previewed, volume = 1;
             // Browsers only let sound start from a tap or key press. Safari also stops it after a call or a
             // spell in the background, so every tap makes sure it is running.
             const wake = () => {
@@ -45,20 +45,28 @@
             };
             // Touches on the board make no clicks, so the lift of the finger counts too.
             for (const type of ["click", "pointerup", "touchend", "keydown"]) document.addEventListener(type, wake, true);
+            const play = (wave, frequency, seconds, at, to = out) => {
+                const osc = ctx.createOscillator(), gain = ctx.createGain();
+                osc.type = wave;
+                osc.frequency.value = frequency;
+                // A short ramp at each end, so the note does not click.
+                gain.gain.setValueAtTime(0, at);
+                gain.gain.linearRampToValueAtTime(.3, at + .005);
+                gain.gain.exponentialRampToValueAtTime(.001, at + seconds);
+                osc.connect(gain).connect(to);
+                osc.start(at);
+                osc.stop(at + seconds);
+            };
             return {
                 /** Seconds on the audio clock, or -1 while it is not running. */
                 now: () => ctx && ctx.state === "running" ? ctx.currentTime : -1,
-                play: (wave, frequency, seconds, at) => {
-                    const osc = ctx.createOscillator(), gain = ctx.createGain();
-                    osc.type = wave;
-                    osc.frequency.value = frequency;
-                    // A short ramp at each end, so the note does not click.
-                    gain.gain.setValueAtTime(0, at);
-                    gain.gain.linearRampToValueAtTime(.3, at + .005);
-                    gain.gain.exponentialRampToValueAtTime(.001, at + seconds);
-                    osc.connect(gain).connect(out);
-                    osc.start(at);
-                    osc.stop(at + seconds);
+                play,
+                /** Plays a note now, cutting off the last one played this way, or long ones would pile up as a setting is changed. */
+                preview: (wave, frequency, seconds) => {
+                    previewed?.gain.setTargetAtTime(0, ctx.currentTime, .01);
+                    previewed = ctx.createGain();
+                    previewed.connect(out);
+                    play(wave, frequency, seconds, ctx.currentTime, previewed);
                 },
                 /** 0 to 1. */
                 volume: v => {
@@ -79,7 +87,7 @@
 
             // A tapped button gives the keys back to the board, so Space does not press it again.
             document.addEventListener("click", e => { if (e.detail) e.target.closest("button")?.blur(); });
-            const keys = /^([1-9rcx+=\- ]|Enter|Escape|Delete|Backspace|Arrow(Up|Down|Left|Right))$/;
+            const keys = /^([1-9rcx+=\-. ]|Enter|Escape|Delete|Backspace|Arrow(Up|Down|Left|Right))$/;
 
             let placed = null;
             // Beside the cell, off it and its direction nodes where there is space, and always wholly on screen; or just above the tools and their names for a held tool.

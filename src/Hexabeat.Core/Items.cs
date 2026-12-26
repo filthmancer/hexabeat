@@ -74,10 +74,9 @@ public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Ev
 /// <summary>A sound item. How it looks on the board is the <c>.sound-{Id}</c> rule in app.css.</summary>
 /// <param name="Wave">A Web Audio oscillator type: sine, triangle, square or sawtooth.</param>
 /// <param name="Frequency">Pitch in Hz, before a tile's own pitch setting.</param>
-/// <param name="Seconds">How long the note takes to die away.</param>
-public sealed record Sound(string Id, string Name, string Wave, double Frequency, double Seconds)
+public sealed record Sound(string Id, string Name, string Wave, double Frequency)
 {
-    public static readonly Sound Sine = new("sine", "Sine", "sine", 440, .5);
+    public static readonly Sound Sine = new("sine", "Sine", "sine", 440);
 
     /// <summary>Every sound, in the order the Sounds panel lists them.</summary>
     public static readonly Sound[] All = { Sine };
@@ -85,13 +84,19 @@ public sealed record Sound(string Id, string Name, string Wave, double Frequency
 
 /// <summary>A sound on a cell.</summary>
 /// <param name="Pitch">Semitones up or down from the sound's own pitch.</param>
-public sealed record SoundTile(Sound Sound, int Pitch = 0)
+/// <param name="Length">How long the note takes to die away, in parts of a beat, <see cref="LengthsPerBeat"/> to each.</param>
+public sealed record SoundTile(Sound Sound, int Pitch = 0, int Length = SoundTile.DefaultLength)
 {
+    /// <summary>Finer than a step, so a note can be over well before the next one.</summary>
+    public const int LengthsPerBeat = 4;
+    public const int DefaultLength = LengthsPerBeat, MaxLength = 8 * LengthsPerBeat;
     public const int MinPitch = -12, MaxPitch = 12;
 
     private static readonly string[] Notes = { "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B" };
 
     public double Frequency => Sound.Frequency * Math.Pow(2, Pitch / 12.0);
+
+    public double Beats => Length / (double)LengthsPerBeat;
 
     /// <summary>The nearest note, such as A4 for 440 Hz.</summary>
     public string Note
