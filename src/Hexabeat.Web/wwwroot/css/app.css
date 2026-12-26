@@ -13,14 +13,18 @@
     --focus: #3b82f6;
     --danger: #e5484d;
     --play: #37d67a;
+    --pitch-low: #a63df5;
+    --pitch-high: #7dd3fc;
     --sign: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
     color-scheme: dark;
 }
 
-/* Sounds: each has its own border colour and pattern. A border is 60 long, 10 to a side starting at the top
+/* Sounds: the border colour is the pitch, from low to high (--pitch, 0% to 100%, is set where a sound is drawn),
+   and each sound has its own pattern. A border is 60 long, 10 to a side starting at the top
    corner, so dashes that add up to 10, 5 or 2 sit the same on every side. */
-.sound-sine { --sound: #38bdf8; --pattern: 6 4; --shift: 3; }
+.sound { --sound: color-mix(in srgb, var(--pitch-high) var(--pitch), var(--pitch-low)); }
+.sound-sine { --pattern: 6 4; --shift: 3; }
 
 html, body {
     height: 100%;
@@ -107,7 +111,8 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .tool.trash { border-color: var(--danger); }
 .tool.trash svg { width: 16px; height: 16px; }
 .tool.trash[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
-.tool[aria-pressed="true"] { --accent: #8a6200; --sound: #0369a1; }
+.tool[aria-pressed="true"] { --accent: #8a6200; }
+.tool[aria-pressed="true"] .sound { filter: brightness(.6); }
 /* A tool on its way to a cell, just above the finger. */
 .ghost { position: fixed; z-index: 20; pointer-events: none; transform: translate(-50%, -120%); padding: 6px; border-radius: 6px;
     background: var(--panel); border: 1px solid var(--text); box-shadow: 0 6px 18px rgba(0,0,0,.5); }
