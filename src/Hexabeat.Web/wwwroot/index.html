@@ -331,6 +331,15 @@
                     const p = new DOMPoint(x, y).matrixTransform($(id).getScreenCTM().inverse());
                     return [p.x, p.y];
                 },
+                /** Hands the browser some JSON to save as a file. */
+                download: (name, json) => {
+                    const link = document.createElement("a");
+                    link.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+                    link.download = name;
+                    link.click();
+                    // Safari reads the file only after the click is over.
+                    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+                },
                 /** Sends the rest of a press to one element, however far the pointer strays from it. */
                 capture: (id, pointer) => { try { $(id).setPointerCapture(pointer); } catch { } },
                 placeByCell: (x, y, nodes) => { placed = { cell: [x, y], nodes }; place(); },

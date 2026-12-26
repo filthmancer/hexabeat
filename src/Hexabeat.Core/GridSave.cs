@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Hexabeat.Core;
@@ -31,6 +32,15 @@ public static class GridSave
             world.Links.Where(l => l.Effect == e.Key).Select(l => (Cell?)new Cell(l.Sound.Q, l.Sound.R)).ToList(),
             world.SweptBy(e.Key).Select(f => (Cell?)new Cell(f.Q, f.R)).ToList())).ToList(),
         world.Cells.Where(c => world.IsEnabled(c) != world.StartsEnabled(c)).Select(c => (Switched?)new Switched(c.Q, c.R, world.IsEnabled(c))).ToList()));
+
+    /// <summary>
+    /// The grid as a file to take away: what <see cref="Write"/> gives, under Grid, with the timing it is played at,
+    /// laid out to be read.
+    /// </summary>
+    /// <param name="beatUnit">The note a beat is, 8 for an eighth.</param>
+    public static string Export(World world, int bpm, int beatUnit) =>
+        new JsonObject { ["Bpm"] = bpm, ["BeatUnit"] = beatUnit, ["Grid"] = JsonNode.Parse(Write(world)) }
+            .ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
     /// <summary>
     /// Puts saved items on the grid. Settings out of range are brought within it, and items this version does not know
