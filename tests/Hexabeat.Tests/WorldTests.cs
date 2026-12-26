@@ -109,6 +109,29 @@ public class WorldTests
     }
 
     [Fact]
+    public void A_sequential_arrow_takes_its_ways_in_order_and_keeps_its_place_when_edited()
+    {
+        var world = new World(3);
+        var arrow = new Hex(1, 0);
+        var tile = new EngineTile(EngineKind.Arrow, new Way[] { new(HexDir.NE), new(HexDir.SW, 9), new(HexDir.E) }, Sequential: true);
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 4, Life: 2));
+        world.SetEngine(arrow, tile);
+        HexDir Next()
+        {
+            HexDir? dir = null;
+            for (int i = 0; i < 4; i++) dir = world.Advance().Pulses.FirstOrDefault(p => p.At == arrow)?.Dir ?? dir;
+            return dir!.Value;
+        }
+
+        Assert.Equal(new[] { HexDir.NE, HexDir.SW, HexDir.E, HexDir.NE }, Enumerable.Range(0, 4).Select(_ => Next()));
+        world.SetEngine(arrow, tile.Aimed(HexDir.SW, HexDir.W));
+        Assert.Equal(HexDir.W, Next());
+        world.SetEngine(arrow, tile with { Sequential = false });
+        world.SetEngine(arrow, tile);
+        Assert.Equal(HexDir.NE, Next());
+    }
+
+    [Fact]
     public void An_arrow_has_one_to_six_directions_all_different()
     {
         var tile = new EngineTile(EngineKind.Arrow, HexDir.NW);

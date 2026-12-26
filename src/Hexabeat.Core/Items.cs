@@ -13,7 +13,9 @@ public readonly record struct Way(HexDir Dir, int Weight = 1)
 /// <param name="Every">Beats from one signal to the next. A beat is one step.</param>
 /// <param name="Offset">Beats into each round that the signal goes out: 0 up to, not including, <paramref name="Every"/>.</param>
 /// <param name="Life">Steps a signal takes from the emitter before it dies.</param>
-public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife)
+/// <param name="Sequential">An arrow sends signals each of its ways in turn, in the order they are listed, rather than at random by weight.</param>
+public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife,
+    bool Sequential = false)
 {
     public const int DefaultEvery = 8, MaxEvery = 32;
     public const int DefaultLife = 16, MaxLife = 64;

@@ -22,7 +22,7 @@
                 <div class="help" id="help">
                     <h2>How to play</h2>
                     <ul>
-                        <li>Emitters send signals across the grid, turning back at its sides and at disabled cells until their life runs out. Arrows send them another way. A signal landing on a sound plays it.</li>
+                        <li>Emitters send signals across the grid, turning back at its sides and at disabled cells until their life runs out. Arrows send them another way, at random or in order. A signal landing on a sound plays it.</li>
                         <li>An effect changes the sounds you link to it: ADSR shapes how each note swells and fades, Filter cuts its highs or lows. Drag the points on its graph. The link button picks which sounds. Link an ADSR to a filter and it sweeps the cutoff.</li>
                         <li>Tap a tool, then a cell, or drag it there, to place one item. As you place it, drag to aim an emitter or arrow, or up and down to set a sound's pitch.</li>
                         <li>With no tool picked, tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions, or a sound up or down to change its pitch.</li>
@@ -106,14 +106,15 @@
                     var (x, y) = NodeAt(directed, way.Dir);
                     <line x1="@Invariant(HexShape.X(directed))" y1="@Invariant(HexShape.Y(directed))" x2="@Invariant(x)" y2="@Invariant(y)" class="dir-line" />
                 }
-                @foreach (var way in facing.Ways)
+                @for (int i = 0; i < facing.Ways.Count; i++)
                 {
+                    var way = facing.Ways[i];
                     var (x, y) = NodeAt(directed, way.Dir);
                     <g transform="translate(@Invariant(x) @Invariant(y))">
                         <circle r=".38" class="dir-node" />
                         @if (facing.Ways.Count > 1)
                         {
-                            @((MarkupString)$"<text y='.18' class='dir-weight'>{way.Weight}</text>")
+                            @((MarkupString)$"<text y='.18' class='dir-label'>{(facing.Sequential ? i + 1 : way.Weight)}</text>")
                         }
                     </g>
                 }
@@ -396,9 +397,13 @@
         _ => EmitterFields(tile, set),
     };
 
-    /// <summary>A row for each direction: turn it, its share, its weight, remove it.</summary>
+    /// <summary>How it chooses, then a row for each direction: turn it, its share and weight or its place in the order, remove it.</summary>
     private RenderFragment ArrowFields(EngineTile tile, Action<EngineTile> set) => __builder =>
     {
+        <div class="switch" role="group" aria-label="How it picks a direction">
+            <button type="button" aria-pressed="@Bool(!tile.Sequential)" @onclick="() => set(tile with { Sequential = false })">Random</button>
+            <button type="button" aria-pressed="@Bool(tile.Sequential)" @onclick="() => set(tile with { Sequential = true })">Sequential</button>
+        </div>
         @for (int i = 0; i < tile.Ways.Count; i++)
         {
             var way = tile.Ways[i];
@@ -408,9 +413,16 @@
                         @onclick="() => { if (tile.FreeAfter(way.Dir) is { } to) set(tile.Aimed(way.Dir, to)); }">
                     <svg viewBox="-.7 -.7 1.4 1.4"><EngineIcon Tile="new(EngineKind.Arrow, way.Dir)" /></svg>
                 </button>
-                <NumberField Label="@($"Weight, {name.ToLowerInvariant()}")" Value="way.Weight" Min="1" Max="Way.MaxWeight" Changed="v => set(tile.WithWeight(way.Dir, v))">
-                    <LabelContent>@Math.Round(100.0 * way.Weight / tile.TotalWeight, MidpointRounding.AwayFromZero)%</LabelContent>
-                </NumberField>
+                @if (tile.Sequential)
+                {
+                    <span class="way-turn">@(i + 1)</span>
+                }
+                else
+                {
+                    <NumberField Label="@($"Weight, {name.ToLowerInvariant()}")" Value="way.Weight" Min="1" Max="Way.MaxWeight" Changed="v => set(tile.WithWeight(way.Dir, v))">
+                        <LabelContent>@Math.Round(100.0 * way.Weight / tile.TotalWeight, MidpointRounding.AwayFromZero)%</LabelContent>
+                    </NumberField>
+                }
                 <button type="button" class="sq" disabled="@(tile.Ways.Count == 1)" aria-label="Remove @name.ToLowerInvariant()" title="Remove this direction" @onclick="() => set(tile.WithoutWay(way.Dir))"><Icon Name="cross" /></button>
             </div>
         }

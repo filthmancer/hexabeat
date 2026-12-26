@@ -37,8 +37,10 @@ The items:
   both whole numbers of the **Beat unit**. With that at 1/8, every 4 from beat 3 is the backbeat. All emitters count from the same beat 1, and the beat now playing
   shows above the play button. The signal starts on the emitter's own cell and steps one cell at a time the way it points.
   It dies after taking as many steps as the emitter's **Life** (1 to 64, default 16).
-- **Arrow** (engine): sends a signal that lands on it off in a new direction. It has one to six directions, each with a **weight** from 1 to 9,
-  and every signal takes one at random by weight.
+- **Arrow** (engine): sends a signal that lands on it off in a new direction. It has one to six directions, and one of two ways to pick from them:
+  - **Random**: each direction has a **weight** from 1 to 9, and every signal takes one at random by weight.
+  - **Sequential**: each signal takes the next direction in the numbered order, then round again. Weights are kept but not used. The order starts from 1 when the page
+    loads, when the arrow is placed or moved, and when it is switched to sequential. Editing its directions or pausing leaves it where it was.
 - **Tone** (sound): a steady tone at 440 Hz. Its **Wave** is a sine, with a curved border, or a saw, with a jagged one. It has a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
   and a **Length** of 1 to 32 beats (default 2), which is how long the note takes to die away. Like the emitters' beats, it is a whole number of the **Beat unit**. The border punches out when a signal lands on it.
 - **Effect**: changes the sounds linked to it, wherever they are. It is one of two kinds, and keeps its settings for both:
