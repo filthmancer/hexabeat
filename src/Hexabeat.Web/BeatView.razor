@@ -46,7 +46,7 @@
                     }
                     @if (_world.Sounds.TryGetValue(cell, out var sound))
                     {
-                        <g class="sound-@sound.Sound.Id">
+                        <g class="sound sound-@sound.Sound.Id" style="@PitchStyle(sound)">
                             @if (_lastHit.TryGetValue(cell, out int hitStep))
                             {
                                 <polygon @key="hitStep" points="@CellPoints" class="hit" />
@@ -173,7 +173,7 @@
                     <span class="dock-name">Sounds</span>
                     @foreach (var sound in Sound.All)
                     {
-                        @ToolButton(new SoundTool(sound), sound.Name, @<svg viewBox="-1 -1 2 2" class="sound-@sound.Id"><polygon points="@BorderPoints" pathLength="60" class="sound-border" /></svg>)
+                        @ToolButton(new SoundTool(sound), sound.Name, @<svg viewBox="-1 -1 2 2"><g class="sound sound-@sound.Id" style="@PitchStyle(_editor.Brush(sound))"><polygon points="@BorderPoints" pathLength="60" class="sound-border" /></g></svg>)
                     }
                 </div>
             }
@@ -269,6 +269,10 @@
     private static string Beats(int steps) => FormattableString.Invariant($"{steps / (double)World.StepsPerBeat:0.#}");
 
     private static string NameOf(HexDir dir) => Directions.First(d => d.Dir == dir).Name;
+    /// <summary>Where a sound's pitch is between the lowest and the highest, for its colour in app.css.</summary>
+    private static string PitchStyle(SoundTile tile) =>
+        $"--pitch: {Invariant(100.0 * (tile.Pitch - SoundTile.MinPitch) / (SoundTile.MaxPitch - SoundTile.MinPitch))}%";
+
     private string NameOf(Selection s) => s.Layer == Layer.Engine ? _world.Engines[s.At].Kind.ToString() : _world.Sounds[s.At].Sound.Name;
 
     // ---------- Settings popups ----------
