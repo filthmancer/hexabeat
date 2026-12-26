@@ -68,18 +68,56 @@ public class EffectTests
         _world.SetLinked(A, B, true);
         _world.SetLinked(D, B, true);
         _world.SetEngine(B, new EngineTile(EngineKind.Emitter));
-        Assert.Equal(new[] { new EffectTile(), filter }, Assert.Single(_world.Advance().Hits).Effects);
+        Assert.Equal(new[] { new EffectTile(), filter }, Assert.Single(_world.Advance().Hits).Effects.Select(e => e.Tile));
     }
 
     [Fact]
     public void Effects_and_links_are_saved()
     {
-        _world.SetEffect(A, new(EffectKind.Filter, new(1, 2, 3, 4), new(FilterType.BandPass, 50, 6)));
+        _world.SetEffect(A, new(EffectKind.Filter, new(1, 2, 3, 4), new(FilterType.BandPass, 50, 6, -4)));
+        _world.SetEffect(D, new());
         _world.SetLinked(A, C, true);
+        _world.SetSweeping(D, A, true);
         var back = new World(3);
-        GridSave.Read(back, GridSave.Write(_world));
+        GridSave.Read(back, GridSave.Write(_world), 8);
         Assert.Equal(_world.Effects, back.Effects);
         Assert.Equal(_world.Links, back.Links);
+        Assert.Equal(new[] { (D, A) }, back.Sweeps);
+    }
+
+    [Fact]
+    public void An_adsr_sweeps_the_filters_it_is_linked_to()
+    {
+        var filter = new EffectTile { Kind = EffectKind.Filter };
+        _world.SetEffect(D, filter);
+        _world.SetLinked(D, C, true);
+        _editor.Drop(new EffectTool(), A);
+        Stroke(D);
+        Assert.Equal(new Envelope(), Assert.Single(Assert.Single(_world.EffectsOn(C)).Sweeps));
+        Assert.Equal(new[] { C }, _world.SoundsOf(A));
+
+        // It does nothing between two of a kind, and is there again once they differ.
+        _world.SetEffect(D, new());
+        Assert.Empty(_world.Sweeps);
+        _world.SetEffect(D, filter);
+        _world.MoveEffect(D, new(-1, 0));
+        _world.MoveEffect(A, D);
+        Assert.Equal((D, new Hex(-1, 0)), Assert.Single(_world.Sweeps));
+        _world.RemoveEffect(new(-1, 0));
+        Assert.Empty(_world.Sweeps);
+    }
+
+    [Fact]
+    public void Linking_a_cell_with_a_filter_and_a_sound_goes_through_them()
+    {
+        _world.SetEffect(B, new EffectTile { Kind = EffectKind.Filter });
+        _editor.Drop(new EffectTool(), A);
+        var seen = Enumerable.Range(0, 4).Select(_ =>
+        {
+            Stroke(B);
+            return (_world.Sweeping(A, B), _world.Linked(A, B));
+        }).ToArray();
+        Assert.Equal(new[] { (true, false), (false, true), (true, true), (false, false) }, seen);
     }
 
     [Fact]

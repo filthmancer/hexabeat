@@ -60,8 +60,13 @@ public enum FilterType { LowPass, HighPass, BandPass }
 /// <summary>Which pitches in a sound come through.</summary>
 /// <param name="Cutoff">Semitones up from <see cref="LowestHertz"/>.</param>
 /// <param name="Resonance">How much the pitches at the cutoff stand out, in decibels.</param>
-public sealed record Filter(FilterType Type = FilterType.LowPass, int Cutoff = 54, int Resonance = 3)
+/// <param name="Sweep">How far an envelope linked to it takes the cutoff at its fullest, up or down, in parts of an octave.</param>
+public sealed record Filter(FilterType Type = FilterType.LowPass, int Cutoff = 54, int Resonance = 3, int Sweep = Filter.DefaultSweep)
 {
+    public const int SweepsPerOctave = 2;
+    public const int DefaultSweep = 3 * SweepsPerOctave, MaxSweep = 5 * SweepsPerOctave;
+    public const int SemitonesPerSweep = 12 / SweepsPerOctave;
+
     public const double LowestHertz = 40;
     /// <summary>About 15 kHz.</summary>
     public const int MaxCutoff = 103;
@@ -69,6 +74,9 @@ public sealed record Filter(FilterType Type = FilterType.LowPass, int Cutoff = 5
 
     /// <summary>Only for drawing the curve. The device's own rate makes a difference just at the very top.</summary>
     private const double SampleRate = 48000;
+
+    /// <summary>Where the cutoff gets to when an envelope is at its fullest.</summary>
+    public int SweptCutoff => Math.Clamp(Cutoff + Sweep * SemitonesPerSweep, 0, MaxCutoff);
 
     public double Hertz => HertzAt(Cutoff);
     public static double HertzAt(double cutoff) => LowestHertz * Math.Pow(2, cutoff / 12);
@@ -99,3 +107,7 @@ public sealed record EffectTile(EffectKind Kind, Envelope Envelope, Filter Filte
 {
     public EffectTile() : this(EffectKind.Adsr, new Envelope(), new Filter()) { }
 }
+
+/// <summary>An effect as it applies to a note.</summary>
+/// <param name="Sweeps">The envelopes that move its cutoff, if it is a filter. They add up.</param>
+public sealed record AppliedEffect(EffectTile Tile, IReadOnlyList<Envelope> Sweeps);
