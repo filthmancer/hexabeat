@@ -42,7 +42,7 @@
             @foreach (var cell in _world.Cells)
             {
                 <g @key="cell" transform="@HexShape.Translate(cell)" data-cell="@cell.Q,@cell.R" class="@OffClass(cell)">
-                    <polygon points="@CellPoints" class="floor" />
+                    <polygon points="@(_world.IsEnabled(cell) ? CellPoints : WholeCellPoints)" class="floor" />
                     @if (_pulsing.Contains(cell) && _world.IsEnabled(cell))
                     {
                         <polygon @key="_shown.Step" points="@CellPoints" class="pulse" style="animation-duration: @(Invariant(StepSeconds))s" />
@@ -306,6 +306,8 @@
 
     private const string SettingsKey = "hexabeat.settings", GridKey = "hexabeat.grid";
     private static readonly string CellPoints = HexShape.Points(.95);
+    /// <summary>With no gap round it, so disabled cells side by side share one line.</summary>
+    private static readonly string WholeCellPoints = HexShape.Points(1);
     private static readonly Dictionary<Wave, string> Borders = Enum.GetValues<Wave>().ToDictionary(w => w, HexShape.Border);
     private static readonly string MiddlePoints = HexShape.Points(.66);
     private static readonly (HexDir Dir, string Name)[] Directions =
