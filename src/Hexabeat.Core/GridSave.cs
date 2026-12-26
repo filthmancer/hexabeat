@@ -13,8 +13,8 @@ public static class GridSave
     /// <param name="Length">Only in older saves, which have no <paramref name="Beats"/>: the length in sixteenth notes.</param>
     private sealed record Note(int Q, int R, string? Sound, int Pitch = 0, int? Beats = null, string? Wave = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Length = null);
-    private sealed record Effect(int Q, int R, string? Kind, Envelope? Envelope, FilterSave? Filter, List<Cell?>? Links);
-    private sealed record FilterSave(string? Type, int Cutoff, int Resonance);
+    private sealed record Effect(int Q, int R, string? Kind, Envelope? Envelope, FilterSave? Filter, List<Cell?>? Links, List<Cell?>? Sweeps = null);
+    private sealed record FilterSave(string? Type, int Cutoff, int Resonance, int Sweep = Filter.DefaultSweep);
     private sealed record Cell(int Q, int R);
 
     /// <summary>What the tone was called when a sine was all it could be.</summary>
@@ -25,8 +25,9 @@ public static class GridSave
             e.Value.Ways.Select(w => (Facing?)new Facing(w.Dir.ToString(), w.Weight)).ToList(), e.Value.Every, e.Value.Offset, e.Value.Life)).ToList(),
         world.Sounds.Select(s => (Note?)new Note(s.Key.Q, s.Key.R, s.Value.Sound.Id, s.Value.Pitch, s.Value.Length, s.Value.Wave.ToString())).ToList(),
         world.Effects.Select(e => (Effect?)new Effect(e.Key.Q, e.Key.R, e.Value.Kind.ToString(), e.Value.Envelope,
-            new(e.Value.Filter.Type.ToString(), e.Value.Filter.Cutoff, e.Value.Filter.Resonance),
-            world.Links.Where(l => l.Effect == e.Key).Select(l => (Cell?)new Cell(l.Sound.Q, l.Sound.R)).ToList())).ToList()));
+            new(e.Value.Filter.Type.ToString(), e.Value.Filter.Cutoff, e.Value.Filter.Resonance, e.Value.Filter.Sweep),
+            world.Links.Where(l => l.Effect == e.Key).Select(l => (Cell?)new Cell(l.Sound.Q, l.Sound.R)).ToList(),
+            world.SweptBy(e.Key).Select(f => (Cell?)new Cell(f.Q, f.R)).ToList())).ToList()));
 
     /// <summary>
     /// Puts saved items on the grid. Settings out of range are brought within it, and items this version does not know
@@ -74,13 +75,22 @@ public static class GridSave
             }
             if (e.Filter is { } f && Known(f.Type, out FilterType type))
             {
-                tile = tile with { Filter = new(type, Math.Clamp(f.Cutoff, 0, Filter.MaxCutoff), Math.Clamp(f.Resonance, 0, Filter.MaxResonance)) };
+                tile = tile with { Filter = new(type, Math.Clamp(f.Cutoff, 0, Filter.MaxCutoff), Math.Clamp(f.Resonance, 0, Filter.MaxResonance),
+                    Math.Clamp(f.Sweep, -Filter.MaxSweep, Filter.MaxSweep)) };
             }
             var at = new Hex(e.Q, e.R);
             world.SetEffect(at, tile);
             foreach (var link in e.Links ?? new())
             {
                 if (link is not null) world.SetLinked(at, new(link.Q, link.R), true);
+            }
+        }
+        // Once every effect is there to link to.
+        foreach (var e in grid?.Effects ?? new())
+        {
+            foreach (var filter in e?.Sweeps ?? new())
+            {
+                if (filter is not null) world.SetSweeping(new(e!.Q, e.R), new(filter.Q, filter.R), true);
             }
         }
     }

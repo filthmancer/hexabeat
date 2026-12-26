@@ -8,18 +8,27 @@
         @* The level at which a sound is let through unchanged. *@
         <line x1="0" x2="@EffectCurve.Width" y1="@S(EffectCurve.DecibelsY(0))" y2="@S(EffectCurve.DecibelsY(0))" class="graph-guide" />
     }
+    @if (ShowsSweep)
+    {
+        @* How it is with the envelope at its fullest. *@
+        <path d="@EffectCurve.Path(Tile with { Filter = Tile.Filter with { Cutoff = Tile.Filter.SweptCutoff } })" class="graph-line swept" />
+    }
     <path d="@EffectCurve.Path(Tile)" class="graph-line" />
     @for (int i = 0; i < Handles.Length; i++)
     {
-        <circle cx="@S(Handles[i].X)" cy="@S(Handles[i].Y)" r="6" class="graph-node @(_held == i ? "held" : null)" />
+        <circle cx="@S(Handles[i].X)" cy="@S(Handles[i].Y)" r="6" class="graph-node @(ShowsSweep && i == 1 ? "swept" : null) @(_held == i ? "held" : null)" />
     }
 </svg>
 
 @code {
     [Parameter, EditorRequired] public EffectTile Tile { get; set; } = null!;
     [Parameter, EditorRequired] public EventCallback<EffectTile> Changed { get; set; }
+    /// <summary>For a filter, whether an envelope sweeps it. That shows as a second curve, with a handle for how far it goes.</summary>
+    [Parameter] public bool Swept { get; set; }
     /// <summary>A handle was let go.</summary>
     [Parameter] public EventCallback Dropped { get; set; }
+
+    private bool ShowsSweep => Swept && Tile.Kind == EffectKind.Filter;
 
     private int? _held;
     /// <summary>From the finger to the handle it took, so the handle does not jump to it.</summary>
@@ -32,7 +41,8 @@
             (EffectCurve.DecayX(e), EffectCurve.LevelY(e.SustainLevel)),
             (EffectCurve.ReleaseX(e), EffectCurve.LevelY(0)),
         }
-        : new[] { (EffectCurve.CutoffX(Tile.Filter.Cutoff), EffectCurve.DecibelsY(Tile.Filter.Resonance)) };
+        : (ShowsSweep ? new[] { Tile.Filter.Cutoff, Tile.Filter.SweptCutoff } : new[] { Tile.Filter.Cutoff })
+            .Select(c => (EffectCurve.CutoffX(c), EffectCurve.DecibelsY(Tile.Filter.Resonance))).ToArray();
 
     private static string S(double d) => FormattableString.Invariant($"{d:0.##}");
 
@@ -61,7 +71,9 @@
         y += _grip.Y;
         var v = Tile.Envelope;
         var tile = Tile.Kind == EffectKind.Filter
-            ? Tile with { Filter = Tile.Filter with { Cutoff = EffectCurve.CutoffFor(x), Resonance = EffectCurve.ResonanceFor(y) } }
+            ? held == 1
+                ? Tile with { Filter = Tile.Filter with { Sweep = Math.Clamp((int)Math.Round((EffectCurve.CutoffFor(x) - Tile.Filter.Cutoff) / (double)Filter.SemitonesPerSweep), -Filter.MaxSweep, Filter.MaxSweep) } }
+                : Tile with { Filter = Tile.Filter with { Cutoff = EffectCurve.CutoffFor(x), Resonance = EffectCurve.ResonanceFor(y) } }
             : Tile with
             {
                 Envelope = held switch

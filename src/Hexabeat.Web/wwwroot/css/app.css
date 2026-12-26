@@ -83,6 +83,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .link.on { opacity: 1; }
 .link line { stroke: var(--effect); stroke-width: .07; stroke-dasharray: .2 .17; }
 .link circle { fill: var(--effect); }
+.link .link-ring { fill: none; stroke: var(--effect); stroke-width: .07; }
 .sound-border { fill: none; stroke: var(--sound); stroke-width: .1; pointer-events: none; }
 
 /* A signal on a cell, fading over the step it is there. */
@@ -177,6 +178,8 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .switch button:last-child { border-radius: 0 6px 6px 0; }
 .graph { display: block; flex: none; width: 100%; aspect-ratio: 2; background: var(--void); border-radius: 6px; touch-action: none; cursor: grab; }
 .graph-line { fill: none; stroke: var(--effect); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.graph-line.swept { opacity: .4; }
+.graph-node.swept { fill: var(--void); stroke: var(--effect); }
 .graph-guide { stroke: var(--line); }
 .graph-node { fill: var(--effect); stroke: var(--void); stroke-width: 2; }
 .graph-node.held { fill: var(--text); }

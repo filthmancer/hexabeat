@@ -6,7 +6,7 @@ namespace Hexabeat.Core;
 public sealed record Pulse(int Id, Hex At, HexDir Dir, int Left);
 
 /// <summary>A sound set off by a pulse landing on its cell, and the effects linked to it.</summary>
-public sealed record Hit(Hex At, SoundTile Tile, IReadOnlyList<EffectTile> Effects);
+public sealed record Hit(Hex At, SoundTile Tile, IReadOnlyList<AppliedEffect> Effects);
 
 /// <summary>What there is to see and hear on one step.</summary>
 public sealed record Frame(int Step, IReadOnlyList<Pulse> Pulses, IReadOnlyList<Hit> Hits);
@@ -22,6 +22,11 @@ public sealed class World
     private readonly Dictionary<Hex, EffectTile> _effects = new();
     /// <summary>Which effect changes which sound, by their cells. There is always one of each there.</summary>
     private readonly HashSet<(Hex Effect, Hex Sound)> _links = new();
+    /// <summary>
+    /// Which effect moves which other's cutoff. It only does while the one is an ADSR and the other a filter, but
+    /// the link is kept, so switching an effect over and back leaves it as it was.
+    /// </summary>
+    private readonly HashSet<(Hex Envelope, Hex Filter)> _sweeps = new();
     private List<Pulse> _pulses = new();
     private int _nextStep;
     private int _nextPulseId;
@@ -47,6 +52,8 @@ public sealed class World
     public IReadOnlyDictionary<Hex, SoundTile> Sounds => _sounds;
     public IReadOnlyDictionary<Hex, EffectTile> Effects => _effects;
     public IReadOnlyCollection<(Hex Effect, Hex Sound)> Links => _links;
+    /// <summary>The ADSR effects linked to filters.</summary>
+    public IEnumerable<(Hex Envelope, Hex Filter)> Sweeps => _sweeps.Where(s => CanSweep(s.Envelope, s.Filter));
 
     /// <summary>Goes up whenever what is on the grid changes, so a caller can tell when to save it.</summary>
     public int Version { get; private set; }
@@ -90,6 +97,7 @@ public sealed class World
     public bool RemoveEffect(Hex cell)
     {
         _links.RemoveWhere(l => l.Effect == cell);
+        _sweeps.RemoveWhere(s => s.Envelope == cell || s.Filter == cell);
         return Changed(_effects.Remove(cell));
     }
 
@@ -103,8 +111,29 @@ public sealed class World
     }
 
     /// <summary>Every effect linked to the sound on a cell, always in the same order. They all apply.</summary>
-    public IReadOnlyList<EffectTile> EffectsOn(Hex sound) =>
-        _links.Where(l => l.Sound == sound).OrderBy(l => l.Effect.R).ThenBy(l => l.Effect.Q).Select(l => _effects[l.Effect]).ToArray();
+    public IReadOnlyList<AppliedEffect> EffectsOn(Hex sound) =>
+        _links.Where(l => l.Sound == sound).OrderBy(l => l.Effect.R).ThenBy(l => l.Effect.Q)
+            .Select(l => new AppliedEffect(_effects[l.Effect], Sweeps.Where(s => s.Filter == l.Effect).Select(s => _effects[s.Envelope].Envelope).ToArray())).ToArray();
+
+    /// <summary>Whether these cells hold an ADSR and a filter for it to sweep.</summary>
+    public bool CanSweep(Hex envelope, Hex filter) =>
+        _effects.TryGetValue(envelope, out var e) && e.Kind == EffectKind.Adsr && _effects.TryGetValue(filter, out var f) && f.Kind == EffectKind.Filter;
+
+    public bool Sweeping(Hex envelope, Hex filter) => _sweeps.Contains((envelope, filter)) && CanSweep(envelope, filter);
+
+    /// <summary>Links one effect to another, to sweep it, or unlinks it. Returns whether that changed anything.</summary>
+    public bool SetSweeping(Hex envelope, Hex filter, bool linked)
+    {
+        if (envelope == filter || !_effects.ContainsKey(envelope) || !_effects.ContainsKey(filter)) return false;
+        return Changed(linked ? _sweeps.Add((envelope, filter)) : _sweeps.Remove((envelope, filter)));
+    }
+
+    /// <summary>The sounds an effect has a part in, its own first and then those of the filters it sweeps.</summary>
+    public IEnumerable<Hex> SoundsOf(Hex effect) => new[] { effect }.Concat(Sweeps.Where(s => s.Envelope == effect).Select(s => s.Filter))
+        .SelectMany(e => _links.Where(l => l.Effect == e).Select(l => l.Sound).OrderBy(s => (s.R, s.Q))).Distinct();
+
+    /// <summary>Every link between effects, for saving, whether or not it does anything as they are now.</summary>
+    internal IEnumerable<Hex> SweptBy(Hex effect) => _sweeps.Where(s => s.Envelope == effect).Select(s => s.Filter);
 
     /// <summary>Moves a sound to a cell with none, keeping its links.</summary>
     public void MoveSound(Hex from, Hex to)
@@ -121,8 +150,10 @@ public sealed class World
     {
         if (!Contains(to) || _effects.ContainsKey(to) || _engines.ContainsKey(to) || !_effects.TryGetValue(from, out var tile)) return;
         var sounds = _links.Where(l => l.Effect == from).Select(l => l.Sound).ToList();
+        var sweeps = _sweeps.Where(s => s.Envelope == from || s.Filter == from).ToList();
         RemoveEffect(from);
         SetEffect(to, tile);
+        foreach (var (envelope, filter) in sweeps) SetSweeping(envelope == from ? to : envelope, filter == from ? to : filter, true);
         foreach (var sound in sounds) SetLinked(to, sound, true);
     }
 

@@ -45,7 +45,8 @@
             };
             // Touches on the board make no clicks, so the lift of the finger counts too.
             for (const type of ["click", "pointerup", "touchend", "keydown"]) document.addEventListener(type, wake, true);
-            /** effects: { points } for an envelope of [seconds, level] pairs, or { type, hertz, q } for a filter. All apply, one after the other. */
+            /** effects: { points } for an envelope of [seconds, level] pairs, or { type, hertz, q, sweeps } for a filter,
+                each sweep the [seconds, cents] pairs its cutoff is moved by. All apply, one after the other. */
             const play = (wave, frequency, seconds, at, effects, to = out) => {
                 const osc = ctx.createOscillator(), gain = ctx.createGain();
                 osc.type = wave;
@@ -75,6 +76,15 @@
                         node.type = effect.type;
                         node.frequency.value = effect.hertz;
                         node.Q.value = effect.q;
+                        for (const sweep of effect.sweeps) {
+                            // Several on the one setting add up.
+                            const move = ctx.createConstantSource();
+                            move.offset.setValueAtTime(0, at);
+                            for (const [t, cents] of sweep) move.offset.linearRampToValueAtTime(cents, at + t);
+                            move.connect(node.detune);
+                            move.start(at);
+                            move.stop(at + seconds);
+                        }
                     }
                     last = last.connect(node);
                 }

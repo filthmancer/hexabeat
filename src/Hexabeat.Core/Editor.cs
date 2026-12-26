@@ -59,7 +59,7 @@ public sealed class Editor
             _selected = value;
         }
     }
-    /// <summary>The selected effect is being linked: pressing sounds links or unlinks them.</summary>
+    /// <summary>The selected effect is being linked: pressing sounds, or filters for an ADSR, links or unlinks them.</summary>
     public bool Linking { get; private set; }
     /// <summary>Whether the held tool's settings show under its name. They do each time one is picked, but for the effect.</summary>
     public bool BrushOpen { get; set; }
@@ -134,10 +134,9 @@ public sealed class Editor
         }
         if (Linking && Selected is { } effect)
         {
-            if (cell is { } sound && _world.Sounds.ContainsKey(sound))
+            if (cell is { } target && CanLink(effect.At, target))
             {
-                _link = !_world.Linked(effect.At, sound);
-                _world.SetLinked(effect.At, sound, _link.Value);
+                _link = SwitchLink(effect.At, target);
                 return;
             }
             // Anywhere else ends it. An empty cell does no more than that, as it is likely a near miss.
@@ -182,7 +181,13 @@ public sealed class Editor
         _under = null;
         if (cell is not { } at) return false;
 
-        if (_link is { } link) return Selected is { } effect && _world.SetLinked(effect.At, at, link);
+        if (_link is { } link) 
+        {
+            if (Selected is not { } effect) return false;
+            // Both, if the cell has both.
+            return _world.SetLinked(effect.At, at, link) | (_world.CanSweep(effect.At, at) && _world.SetSweeping(effect.At, at, link));
+        }
+
         // Aiming works from off the grid too, or an emitter at the edge could not be aimed out of it.
         if (_aim is { } aim)
         {
@@ -236,7 +241,30 @@ public sealed class Editor
     private void SelectPlaced(Selection? placed)
     {
         Selected = placed;
-        Linking = placed is { Layer: Layer.Effect } && _world.Sounds.Count > 0;
+        Linking = placed is { Layer: Layer.Effect, At: var at } && HasTargets(at);
+    }
+
+    /// <summary>Whether there is anything on the grid to link an effect to.</summary>
+    public bool HasTargets(Hex effect) => _world.Sounds.Count > 0 || _world.Effects.Keys.Any(e => _world.CanSweep(effect, e));
+
+    private bool CanLink(Hex effect, Hex target) => _world.Sounds.ContainsKey(target) || _world.CanSweep(effect, target);
+
+    /// <summary>
+    /// Links what is on a cell, or unlinks it. On a cell with both a filter and a sound, each press goes on to the next
+    /// of the filter, the sound, both and neither. Returns whether it left any linked.
+    /// </summary>
+    private bool SwitchLink(Hex effect, Hex target)
+    {
+        bool sound = _world.Linked(effect, target), filter = _world.Sweeping(effect, target);
+        (sound, filter) = (_world.Sounds.ContainsKey(target), _world.CanSweep(effect, target)) switch
+        {
+            (true, false) => (!sound, false),
+            (false, true) => (false, !filter),
+            _ => (sound != filter, !filter),
+        };
+        _world.SetLinked(effect, target, sound);
+        if (_world.CanSweep(effect, target)) _world.SetSweeping(effect, target, filter);
+        return sound || filter;
     }
 
     /// <summary>A tool dragged from its panel onto a cell. The new item is selected.</summary>

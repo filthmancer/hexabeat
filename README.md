@@ -44,6 +44,9 @@ The items:
   - **ADSR**: how loud a note is over its life, in place of its own die-away. Attack, decay and release are times up to 2 seconds.
     Sustain is the level it holds until the sound's length is up, when the release starts.
   - **Filter**: lets through low sounds, high sounds or a band between, around a cutoff, with resonance to make the cutoff stand out.
+  - An ADSR can be linked to filters too, and then **sweeps** them: each note starts at the filter's own cutoff, which moves with the envelope by up to the filter's
+    **Sweep** (-5 to +5 octaves, default +3). That shows on the filter's graph as a second curve with its own point to drag. Several ADSRs on one filter add up.
+    On a cell with both a filter and a sound, tapping while linking goes through the filter, the sound, both and neither.
   - Several effects on one sound all apply: filters one after the other, and envelopes multiplied together.
   - Signals pass over an effect.
 - A signal landing on a cell with a sound plays it, on that step. That includes the emitter's own cell.
