@@ -66,7 +66,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 
 .stage { position: relative; flex: 1 1 auto; min-height: 0; }
 /* The grid stops above the footer boxes and their names, so they never cover it. */
-#board { display: block; width: 100%; height: calc(100% - 62px); touch-action: none; cursor: crosshair; overflow: visible; }
+#board { display: block; width: 100%; height: calc(100% - 80px); touch-action: none; cursor: crosshair; overflow: visible; }
 .sel-ring { fill: none; stroke: #fff; stroke-width: .08; pointer-events: none; }
 /* An engine item's directions: a node to drag for each. */
 .dir-line { stroke: var(--accent); stroke-width: .09; stroke-dasharray: .2 .17; opacity: .8; pointer-events: none; }
@@ -75,6 +75,10 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .cursor { fill: none; stroke: #fff; stroke-width: .08; stroke-dasharray: .16 .12; pointer-events: none; }
 .drop { fill: rgba(255,255,255,.18); stroke: #fff; stroke-width: .08; pointer-events: none; }
 .floor { fill: var(--floor); }
+/* Disabled cells are faint outlines, clearer while the tool that switches them is held. What needs a signal to work is dimmed on them. */
+.off > .floor { fill: transparent; stroke: var(--line); stroke-width: .05; opacity: .4; }
+.switching .off > .floor { opacity: 1; }
+.off :is(.engine-core, .engine-line, .sound-border) { opacity: .35; }
 .engine-core { fill: var(--accent); }
 .engine-line { fill: none; stroke: var(--accent); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
 .effect-line { fill: none; stroke: var(--effect); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
@@ -115,6 +119,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .dock-box { position: relative; box-sizing: border-box; height: 40px; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 4px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
 .dock-box .sq { width: 30px; height: 30px; }
+.dock-stack { height: auto; flex: none; flex-direction: column; }
 .dock-name { position: absolute; left: 1px; bottom: 100%; margin-bottom: 4px; font: 11px var(--mono); color: var(--text-dim); white-space: nowrap; pointer-events: none; }
 .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 8px; }
 @media (max-width: 359px) {
@@ -131,7 +136,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .tool { touch-action: none; cursor: grab; }
 .tool svg { width: 22px; height: 22px; pointer-events: none; }
 .tool.trash { border-color: var(--danger); }
-.tool.trash svg { width: 16px; height: 16px; }
+.tool:is(.trash, .cells) svg { width: 16px; height: 16px; }
 .tool.trash[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
 .tool[aria-pressed="true"] { --accent: #8a6200; --effect: #0f766e; }
 .tool[aria-pressed="true"] .sound { filter: brightness(.6); }

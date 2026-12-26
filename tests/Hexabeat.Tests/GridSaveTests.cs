@@ -26,6 +26,22 @@ public class GridSaveTests
         Assert.Equal(_world.Sounds, back.Sounds);
     }
 
+    [Fact]
+    public void Switched_cells_read_back_and_an_older_save_has_none()
+    {
+        var world = new World(4, extraRows: 3);
+        world.SetEnabled(new(0, 0), false);
+        world.SetEnabled(new(0, -5), true);
+        var back = new World(4, extraRows: 3);
+        GridSave.Read(back, GridSave.Write(world));
+        Assert.Equal(world.Cells.Where(world.IsEnabled), back.Cells.Where(back.IsEnabled));
+
+        var older = new World(4, extraRows: 3);
+        GridSave.Read(older, """{"Sounds":[{"Q":4,"R":-4,"Sound":"tone"}]}""");
+        Assert.Equal(new Hex(4, -4), Assert.Single(older.Sounds).Key);
+        Assert.Equal(older.Cells.Where(older.StartsEnabled), older.Cells.Where(older.IsEnabled));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("null")]

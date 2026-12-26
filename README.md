@@ -21,8 +21,9 @@ Placing and editing work much as in Cloak and Adder's room editor:
   cell, ends it. The link button in the effect's popup starts it again. Dashed lines show the links, which follow when either end is moved.
 - **Graphs:** drag the points on an effect's graph, or use the numbers under it. A linked sound plays as you let go, to hear the change.
 - **Trash:** deletes the selected item, or with none selected clears every cell you tap or drag over.
+- **Cells:** the button above the trash enables and disables cells. Tap one to switch it, or drag to switch every cell you go over the same way as the first.
 - **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 4 pick the tools,
-  X the trash. R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
+  X the trash, E the tool that enables and disables cells. R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
 - **Step:** the button beside play/pause takes one step, playing its sounds, and waits. While playing it pauses first.
 - **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
 - **i** shows how to play. **⋯** has the global settings (tempo, beat unit, volume, motion), which are saved on the device.
@@ -48,7 +49,11 @@ The items:
   - Signals pass over an effect.
 - A signal landing on a cell with a sound plays it, on that step. That includes the emitter's own cell.
   Signals pass through each other and through emitters.
-- At the sides of the grid a signal turns back the way it came on the next step. Signals that end up on the same cell
+- The grid is 9 cells wide and 15 rows high. It starts as a hexagon in the middle, with the cells round that disabled.
+- At the sides of the grid, and at a disabled cell, a signal turns back the way it came on the next step. Shut in on both sides, it stays
+  on its cell and lands there again each step.
+- Items on a disabled cell stay there, dimmed: emitters send nothing and sounds do not play. Effects still work.
+- Signals that end up on the same cell
   going the same way become one, with the longer life of the two.
 - A step is one beat, and the global **Beat unit** (1/4, 1/8 or 1/16, default 1/8) is the note a beat is, the lower number of a time signature.
   Tempo counts quarter notes, so at 120 bpm a step is 250 ms at 1/8. Changing the unit leaves the emitters' numbers alone,

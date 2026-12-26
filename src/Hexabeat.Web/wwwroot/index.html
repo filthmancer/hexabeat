@@ -112,7 +112,7 @@
 
             // A tapped button gives the keys back to the board, so Space does not press it again.
             document.addEventListener("click", e => { if (e.detail) e.target.closest("button")?.blur(); });
-            const keys = /^([1-9rclx+=\-. ]|Enter|Escape|Delete|Backspace|Arrow(Up|Down|Left|Right))$/;
+            const keys = /^([1-9rclxe+=\-. ]|Enter|Escape|Delete|Backspace|Arrow(Up|Down|Left|Right))$/;
 
             let placed = null;
             // Beside the cell, off it and its direction nodes where there is space, and always wholly on screen; or just above the tools and their names for a held tool.

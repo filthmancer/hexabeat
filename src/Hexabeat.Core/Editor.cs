@@ -7,6 +7,8 @@ public sealed record SoundTool(Sound Sound) : Tool;
 public sealed record EffectTool : Tool;
 /// <summary>Clears whole cells.</summary>
 public sealed record TrashTool : Tool;
+/// <summary>Enables and disables cells.</summary>
+public sealed record CellTool : Tool;
 
 /// <summary>What a cell can hold. An engine item and an effect both go in the middle, so there is only ever one of those.</summary>
 public enum Layer { Engine, Sound, Effect }
@@ -30,10 +32,12 @@ public sealed class Editor
     private Selection? _selected;
     /// <summary>Whether the press in progress is linking sounds or unlinking them, going by the first one it was on.</summary>
     private bool? _link;
+    /// <summary>Whether the press in progress is enabling cells or disabling them, going by the first one it was on.</summary>
+    private bool? _enable;
     private bool _pressed;
     /// <summary>The last cell the press in progress was over, so each is dealt with once.</summary>
     private Hex? _last;
-    /// <summary>The press used up the held tool, which is put down when it is let go. Not the trash, which stays.</summary>
+    /// <summary>The press used up the held tool, which is put down when it is let go. Not a tool that places nothing, which stays.</summary>
     private bool _used;
     /// <summary>What that placed, to be selected then.</summary>
     private Selection? _placed;
@@ -104,6 +108,9 @@ public sealed class Editor
 
     public void PutDown() => Tool = null;
 
+    /// <summary>Whether a tool places items, one to a press. The others stay in hand and work on every cell a press goes over.</summary>
+    private static bool Places(Tool tool) => tool is not (TrashTool or CellTool);
+
     /// <summary>Starts or stops linking the selected effect.</summary>
     public void ToggleLinking() => Linking = !Linking && Tool is null && Selected is { Layer: Layer.Effect };
 
@@ -111,7 +118,7 @@ public sealed class Editor
     public void Escape()
     {
         if (Linking) Linking = false;
-        else if (Tool is not null and not TrashTool && BrushOpen) BrushOpen = false;
+        else if (Tool is not null && Places(Tool) && BrushOpen) BrushOpen = false;
         else if (Tool is null && Selected is not null && SettingsOpen) SettingsOpen = false;
         else { Tool = null; Selected = null; }
     }
@@ -164,7 +171,8 @@ public sealed class Editor
     {
         Selected = null;
         // Pressing a cell that already has what the tool places removes it.
-        _used = tool is not TrashTool;
+        _used = Places(tool);
+        if (tool is CellTool) _enable = !_world.IsEnabled(at);
         if (!Remove(tool, at))
         {
             _placed = Apply(tool, at);
@@ -194,8 +202,8 @@ public sealed class Editor
         }
         if (!_world.Contains(at)) return false;
         if (Tool is null) return MoveSelected(at);
-        // Items go down one to a press. Only the trash goes on over other cells.
-        if (Tool is not TrashTool) return false;
+        // Items go down one to a press. Only tools that place nothing go on over other cells.
+        if (Places(Tool)) return false;
         Apply(Tool, at);
         return true;
     }
@@ -229,7 +237,7 @@ public sealed class Editor
         _pressed = _used = _cycle = Moving = false;
         _last = _under = PressedSound = null;
         _aim = null;
-        _link = null;
+        _link = _enable = null;
     }
 
     /// <summary>A new effect does nothing until it is linked, so that comes next, if there is anything to link it to.</summary>
@@ -243,7 +251,7 @@ public sealed class Editor
     public void Drop(Tool tool, Hex cell)
     {
         if (!_world.Contains(cell)) return;
-        if (tool is not TrashTool) PutDown();
+        if (Places(tool)) PutDown();
         SelectPlaced(Apply(tool, cell));
     }
 
@@ -306,6 +314,9 @@ public sealed class Editor
             case EffectTool:
                 _world.SetEffect(cell, _effectBrush);
                 return new(cell, Layer.Effect);
+            case CellTool:
+                _world.SetEnabled(cell, _enable ?? !_world.IsEnabled(cell));
+                return null;
             default:
                 _world.RemoveEngine(cell);
                 _world.RemoveEffect(cell);

@@ -6,7 +6,9 @@ namespace Hexabeat.Core;
 public static class GridSave
 {
     // Kinds, directions and sounds go by name, so adding or reordering them leaves old saves good.
-    private sealed record Grid(List<Engine?>? Engines, List<Note?>? Sounds, List<Effect?>? Effects = null);
+    private sealed record Grid(List<Engine?>? Engines, List<Note?>? Sounds, List<Effect?>? Effects = null, List<Switched?>? Cells = null);
+    /// <summary>A cell that is not as it is on a new grid.</summary>
+    private sealed record Switched(int Q, int R, bool Enabled);
     private sealed record Engine(int Q, int R, string? Kind, List<Facing?>? Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife);
     private sealed record Facing(string? Dir, int Weight = 1);
     private sealed record Note(int Q, int R, string? Sound, int Pitch = 0, int Length = SoundTile.DefaultLength, string? Wave = null);
@@ -23,7 +25,8 @@ public static class GridSave
         world.Sounds.Select(s => (Note?)new Note(s.Key.Q, s.Key.R, s.Value.Sound.Id, s.Value.Pitch, s.Value.Length, s.Value.Wave.ToString())).ToList(),
         world.Effects.Select(e => (Effect?)new Effect(e.Key.Q, e.Key.R, e.Value.Kind.ToString(), e.Value.Envelope,
             new(e.Value.Filter.Type.ToString(), e.Value.Filter.Cutoff, e.Value.Filter.Resonance),
-            world.Links.Where(l => l.Effect == e.Key).Select(l => (Cell?)new Cell(l.Sound.Q, l.Sound.R)).ToList())).ToList()));
+            world.Links.Where(l => l.Effect == e.Key).Select(l => (Cell?)new Cell(l.Sound.Q, l.Sound.R)).ToList())).ToList(),
+        world.Cells.Where(c => world.IsEnabled(c) != world.StartsEnabled(c)).Select(c => (Switched?)new Switched(c.Q, c.R, world.IsEnabled(c))).ToList()));
 
     /// <summary>
     /// Puts saved items on the grid. Settings out of range are brought within it, and items this version does not know
@@ -35,6 +38,10 @@ public static class GridSave
         try { grid = JsonSerializer.Deserialize<Grid>(json); }
         catch (JsonException) { return; }
 
+        foreach (var c in grid?.Cells ?? new())
+        {
+            if (c is not null) world.SetEnabled(new(c.Q, c.R), c.Enabled);
+        }
         foreach (var e in grid?.Engines ?? new())
         {
             if (e is null || !Known(e.Kind, out EngineKind kind)) continue;

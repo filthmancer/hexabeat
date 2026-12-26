@@ -34,6 +34,23 @@ public class EditorTests
     }
 
     [Fact]
+    public void The_cell_tool_switches_every_cell_the_way_of_the_first_and_stays_in_hand()
+    {
+        _world.SetEnabled(B, false);
+        _editor.Pick(new CellTool());
+        Stroke(A, B, C);
+        Assert.DoesNotContain(new[] { A, B, C }, _world.IsEnabled);
+        Assert.Equal(new CellTool(), _editor.Tool);
+        Stroke(B, C);
+        Assert.Equal(new[] { false, true, true }, new[] { A, B, C }.Select(_world.IsEnabled));
+
+        _editor.Escape();
+        Assert.Null(_editor.Tool);
+        _editor.Drop(new CellTool(), A);
+        Assert.True(_world.IsEnabled(A));
+    }
+
+    [Fact]
     public void Using_a_tool_on_its_own_item_removes_it()
     {
         _editor.Drop(Tone, A);

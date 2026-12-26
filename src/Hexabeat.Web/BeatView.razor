@@ -22,13 +22,14 @@
                 <div class="help" id="help">
                     <h2>How to play</h2>
                     <ul>
-                        <li>Emitters send signals across the grid, turning back at its sides until their life runs out. Arrows send them another way. A signal landing on a sound plays it.</li>
+                        <li>Emitters send signals across the grid, turning back at its sides and at disabled cells until their life runs out. Arrows send them another way. A signal landing on a sound plays it.</li>
                         <li>An effect changes the sounds you link to it: ADSR shapes how each note swells and fades, Filter cuts its highs or lows. Drag the points on its graph. The link button picks which sounds.</li>
                         <li>Tap a tool, then a cell, or drag it there, to place one item. As you place it, drag to aim an emitter or arrow, or up and down to set a sound's pitch.</li>
                         <li>With no tool picked, tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions, or a sound up or down to change its pitch.</li>
                         <li>The button beside play moves everything on by one step, sounds and all, then waits.</li>
                         <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
-                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 4 are the tools, X the trash, R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
+                        <li>The button above the trash enables and disables cells: tap one, or drag over several.</li>
+                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 4 are the tools, X the trash, E enables or disables cells, R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
                     </ul>
                 </div>
             }
@@ -36,13 +37,13 @@
     </header>
 
     <div class="stage">
-        <svg id="board" viewBox="@HexShape.ViewBox(_world.Radius)" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Hex grid"
+        <svg id="board" viewBox="@HexShape.ViewBox(_world.Radius, _world.Rows)" class="@(_editor.Tool is CellTool ? "switching" : null)" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Hex grid"
              @onpointerdown="BoardDown" @onpointermove="BoardMove" @onpointerup="() => BoardUp(false)" @onpointercancel="() => BoardUp(true)">
             @foreach (var cell in _world.Cells)
             {
-                <g @key="cell" transform="@HexShape.Translate(cell)" data-cell="@cell.Q,@cell.R">
+                <g @key="cell" transform="@HexShape.Translate(cell)" data-cell="@cell.Q,@cell.R" class="@OffClass(cell)">
                     <polygon points="@CellPoints" class="floor" />
-                    @if (_pulsing.Contains(cell))
+                    @if (_pulsing.Contains(cell) && _world.IsEnabled(cell))
                     {
                         <polygon @key="_shown.Step" points="@CellPoints" class="pulse" style="animation-duration: @(Invariant(StepSeconds))s" />
                     }
@@ -67,7 +68,7 @@
             <g>
                 @foreach (var (cell, sound) in _world.Sounds)
                 {
-                    <g @key="cell" transform="@HexShape.Translate(cell)" class="sound" style="@PitchStyle(sound)">
+                    <g @key="cell" transform="@HexShape.Translate(cell)" class="sound @OffClass(cell)" style="@PitchStyle(sound)">
                         @{ bool hit = _lastHit.TryGetValue(cell, out int hitStep); }
                         <path @key="hitStep" d="@Border(sound)" class="sound-border @(hit ? "punch" : null)" />
                     </g>
@@ -192,7 +193,8 @@
         }
 
         <div class="dock">
-            <div class="dock-box">
+            <div class="dock-box dock-stack">
+                @ToolButton(new CellTool(), "Cells", @<Icon Name="cell" />, "cells", "Enable or disable cells")
                 @ToolButton(new TrashTool(), "Trash", @<Icon Name="trash" />, "trash")
             </div>
             <div class="dock-box" id="tools">
@@ -304,7 +306,7 @@
     /// <summary>How far ahead of the audio clock steps are worked out, so a late timer never makes a note late.</summary>
     private const double LookaheadSeconds = .1;
 
-    private readonly World _world = new(4);
+    private readonly World _world = new(4, extraRows: 3);
     private readonly CancellationTokenSource _stop = new();
     /// <summary>Steps worked out and handed to the audio, waiting for their time to be shown.</summary>
     private readonly Queue<(double At, Frame Frame)> _ahead = new();
@@ -346,6 +348,8 @@
     /// <summary>Where a sound's pitch is between the lowest and the highest, for its colour in app.css.</summary>
     private static string PitchStyle(SoundTile tile) =>
         $"--pitch: {Invariant(100.0 * (tile.Pitch - SoundTile.MinPitch) / (SoundTile.MaxPitch - SoundTile.MinPitch))}%";
+
+    private string? OffClass(Hex cell) => _world.IsEnabled(cell) ? null : "off";
 
     private static string Border(SoundTile tile) => Borders[tile.Wave];
 
@@ -617,10 +621,10 @@
 
     // ---------- Tools ----------
 
-    private RenderFragment ToolButton(Tool tool, string name, RenderFragment icon, string? css = null) => __builder =>
+    private RenderFragment ToolButton(Tool tool, string name, RenderFragment icon, string? css = null, string? label = null) => __builder =>
     {
         string id = "tool-" + name.ToLowerInvariant();
-        <button type="button" id="@id" class="sq tool @css" aria-label="@name" title="@name" aria-pressed="@Bool(_editor.Tool == tool)"
+        <button type="button" id="@id" class="sq tool @css" aria-label="@(label ?? name)" title="@(label ?? name)" aria-pressed="@Bool(_editor.Tool == tool)"
                 @onpointerdown="e => ToolDown(e, id, tool, icon)" @onpointermove="ToolMove" @onpointerup="ToolUp" @onpointercancel="() => _toolDrag = null"
                 @onclick="e => { if (e.Detail == 0) _editor.Pick(tool); }">
             @icon
@@ -769,6 +773,7 @@
             case "l": if (ShowsSelected is { Layer: Layer.Effect }) StartLinking(); break;
             case "+" or "=": StepPitch(1); break;
             case "-": StepPitch(-1); break;
+            case "e": _editor.Pick(new CellTool()); break;
             case "x": _editor.Pick(new TrashTool()); break;
             case "Enter":
                 if (_cursor is not { } at) break;

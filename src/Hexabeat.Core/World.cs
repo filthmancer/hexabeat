@@ -1,7 +1,7 @@
 namespace Hexabeat.Core;
 
 /// <summary>A signal on its way across the grid.</summary>
-/// <param name="Dir">The way it leaves its cell on the next step, unless that is off the grid.</param>
+/// <param name="Dir">The way it leaves its cell on the next step, unless there is no enabled cell that way.</param>
 /// <param name="Left">Steps it has still to take before it dies.</param>
 public sealed record Pulse(int Id, Hex At, HexDir Dir, int Left);
 
@@ -22,25 +22,32 @@ public sealed class World
     private readonly Dictionary<Hex, EffectTile> _effects = new();
     /// <summary>Which effect changes which sound, by their cells. There is always one of each there.</summary>
     private readonly HashSet<(Hex Effect, Hex Sound)> _links = new();
+    private readonly HashSet<Hex> _disabled;
     private List<Pulse> _pulses = new();
     private int _nextStep;
     private int _nextPulseId;
     private readonly Random _random;
 
-    /// <param name="radius">Rings of cells round the middle one.</param>
+    /// <param name="radius">Rings of cells round the middle one, which start enabled.</param>
+    /// <param name="extraRows">Rows to add above and below those. With any, every row is as wide as the middle one, and the cells outside the rings start disabled.</param>
     /// <param name="random">What arrows choose with.</param>
-    public World(int radius, Random? random = null)
+    public World(int radius, int extraRows = 0, Random? random = null)
     {
         _random = random ?? new Random();
         Radius = radius;
-        Cells = (from r in Enumerable.Range(-radius, 2 * radius + 1)
-                 from q in Enumerable.Range(-radius, 2 * radius + 1)
+        Rows = radius + extraRows;
+        int reach = radius + Rows;
+        Cells = (from r in Enumerable.Range(-Rows, 2 * Rows + 1)
+                 from q in Enumerable.Range(-reach, 2 * reach + 1)
                  let cell = new Hex(q, r)
                  where Contains(cell)
                  select cell).ToArray();
+        _disabled = Cells.Where(c => !StartsEnabled(c)).ToHashSet();
     }
 
     public int Radius { get; }
+    /// <summary>Rows above the middle one, and below it.</summary>
+    public int Rows { get; }
     public IReadOnlyList<Hex> Cells { get; }
     /// <summary>A cell can hold one sound, and in its middle either an engine item or an effect.</summary>
     public IReadOnlyDictionary<Hex, EngineTile> Engines => _engines;
@@ -51,7 +58,24 @@ public sealed class World
     /// <summary>Goes up whenever what is on the grid changes, so a caller can tell when to save it.</summary>
     public int Version { get; private set; }
 
-    public bool Contains(Hex cell) => cell.Ring <= Radius;
+    /// <summary>Whether a cell is on the grid, enabled or not.</summary>
+    public bool Contains(Hex cell) => Rows == Radius ? cell.Ring <= Radius : Math.Abs(cell.R) <= Rows && Math.Abs(2 * cell.Q + cell.R) <= 2 * Radius;
+
+    /// <summary>
+    /// Whether signals can be on a cell. They turn back at a disabled one as they do at the side of the grid. What is on
+    /// it stays there, but its emitter sends nothing. An effect needs no signals, so it works all the same.
+    /// </summary>
+    public bool IsEnabled(Hex cell) => Contains(cell) && !_disabled.Contains(cell);
+
+    /// <summary>Whether a cell is enabled on a new grid.</summary>
+    public bool StartsEnabled(Hex cell) => cell.Ring <= Radius;
+
+    /// <summary>Enables or disables a cell. Signals on one that is disabled go.</summary>
+    public void SetEnabled(Hex cell, bool enabled)
+    {
+        if (!Contains(cell) || !Changed(enabled ? _disabled.Remove(cell) : _disabled.Add(cell))) return;
+        if (!enabled) _pulses.RemoveAll(p => p.At == cell);
+    }
 
     /// <summary>Puts an engine item on a cell, in place of any there already, or of an effect.</summary>
     public void SetEngine(Hex cell, EngineTile tile)
@@ -133,17 +157,17 @@ public sealed class World
     }
 
     /// <summary>
-    /// One step: pulses at the end of their life go, the others move a cell, or back the way it came if that would take it off the grid, and emitters
-    /// whose turn it is start a pulse on their own cell. Pulses on an arrow are pointed one of its ways. Then each cell
+    /// One step: pulses at the end of their life go, the others move a cell, or back the way they came if the next is disabled or off the grid,
+    /// and emitters on enabled cells whose turn it is start a pulse on their own cell. Pulses on an arrow are pointed one of its ways. Then each cell
     /// with a pulse on it sets off its sound, once however many pulses landed there.
     /// </summary>
     public Frame Advance()
     {
         int step = _nextStep++;
-        var pulses = _pulses.Where(p => p.Left > 0).Select(Move).Where(p => Contains(p.At)).ToList();
+        var pulses = _pulses.Where(p => p.Left > 0).Select(Move).ToList();
         foreach (var (cell, tile) in _engines)
         {
-            if (tile.Kind == EngineKind.Emitter && tile.EmitsOn(step)) pulses.Add(new Pulse(_nextPulseId++, cell, tile.Dir, tile.Life));
+            if (tile.Kind == EngineKind.Emitter && tile.EmitsOn(step) && IsEnabled(cell)) pulses.Add(new Pulse(_nextPulseId++, cell, tile.Dir, tile.Life));
         }
         for (int i = 0; i < pulses.Count; i++)
         {
@@ -162,7 +186,9 @@ public sealed class World
 
     private Pulse Move(Pulse p)
     {
-        var dir = Contains(p.At.Step(p.Dir)) ? p.Dir : p.Dir.Opposite();
-        return p with { At = p.At.Step(dir), Dir = dir, Left = p.Left - 1 };
+        var dir = IsEnabled(p.At.Step(p.Dir)) ? p.Dir : p.Dir.Opposite();
+        var to = p.At.Step(dir);
+        // Shut in on both sides, it turns round where it is.
+        return p with { At = IsEnabled(to) ? to : p.At, Dir = dir, Left = p.Left - 1 };
     }
 }

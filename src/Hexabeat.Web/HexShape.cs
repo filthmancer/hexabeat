@@ -83,10 +83,10 @@ public static class HexShape
 
     private static string Point((double X, double Y) p) => FormattableString.Invariant($"{p.X:0.####},{p.Y:0.####}");
 
-    /// <summary>The viewBox that just fits a grid of this many rings.</summary>
-    public static string ViewBox(int radius)
+    /// <summary>The viewBox that just fits a grid with this many cells either side of the middle one, and rows above and below it.</summary>
+    public static string ViewBox(int radius, int rows)
     {
-        double w = Root3 * (2 * radius + 1) + .2, h = 3 * radius + 2.2;
+        double w = Root3 * (2 * radius + 1) + .2, h = 3 * rows + 2.2;
         return FormattableString.Invariant($"{-w / 2:0.###} {-h / 2:0.###} {w:0.###} {h:0.###}");
     }
 }

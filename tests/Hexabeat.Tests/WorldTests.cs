@@ -27,6 +27,49 @@ public class WorldTests
     }
 
     [Fact]
+    public void Extra_rows_fill_out_the_grid_with_disabled_cells()
+    {
+        var world = new World(4, extraRows: 3);
+        Assert.Equal(new[] { 8, 9, 8, 9, 8, 9, 8, 9, 8, 9, 8, 9, 8, 9, 8 }, world.Cells.GroupBy(c => c.R).Select(row => row.Count()));
+        Assert.Equal(new World(4).Cells, world.Cells.Where(world.IsEnabled));
+    }
+
+    [Fact]
+    public void A_pulse_turns_back_at_a_disabled_cell()
+    {
+        var world = new World(3);
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter));
+        world.SetEnabled(new Hex(2, 0), false);
+        var path = Enumerable.Range(0, 4).Select(_ => Assert.Single(world.Advance().Pulses).At.Q);
+        Assert.Equal(new[] { 0, 1, 0, -1 }, path);
+    }
+
+    [Fact]
+    public void A_pulse_shut_in_on_both_sides_stays_until_let_out()
+    {
+        var world = new World(3);
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter));
+        world.SetEnabled(new Hex(1, 0), false);
+        world.SetEnabled(new Hex(-1, 0), false);
+        for (int i = 0; i < 4; i++) Assert.Equal(new Hex(0, 0), Assert.Single(world.Advance().Pulses).At);
+        world.SetEnabled(new Hex(1, 0), true);
+        Assert.Equal(new Hex(1, 0), Assert.Single(world.Advance().Pulses).At);
+    }
+
+    [Fact]
+    public void Disabling_a_cell_stops_its_emitter_and_the_pulse_on_it_but_keeps_its_items()
+    {
+        var world = new World(3);
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 1));
+        world.Advance();
+        world.SetEnabled(new Hex(0, 0), false);
+        Assert.Empty(world.Advance().Pulses);
+        Assert.Single(world.Engines);
+        world.SetEnabled(new Hex(0, 0), true);
+        Assert.Single(world.Advance().Pulses);
+    }
+
+    [Fact]
     public void Pulses_do_not_pile_up()
     {
         var world = new World(3);
@@ -119,10 +162,11 @@ public class WorldTests
     [Fact]
     public void An_emitter_goes_off_on_the_beats_it_is_set_to()
     {
-        var world = new World(0);
+        var world = new World(3);
         // Every 4 beats from beat 3: the backbeat, in eighths.
-        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 4, Offset: 2));
-        var steps = Enumerable.Range(0, 12).Select(_ => world.Advance()).Where(f => f.Pulses.Count > 0).Select(f => f.Step);
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 4, Offset: 2, Life: 1));
+        world.SetSound(new Hex(0, 0), new SoundTile(Sound.Tone));
+        var steps = Enumerable.Range(0, 12).Select(_ => world.Advance()).Where(f => f.Hits.Count > 0).Select(f => f.Step);
         Assert.Equal(new[] { 2, 6, 10 }, steps);
     }
 
