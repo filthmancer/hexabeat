@@ -23,10 +23,10 @@
                     <h2>How to play</h2>
                     <ul>
                         <li>Emitters send signals across the grid, turning back at its sides until their life runs out. Arrows send them another way. A signal landing on a sound plays it.</li>
-                        <li>Tap a tool, then a cell, or drag it there. Drag to paint sounds, or from a new emitter or arrow to aim it. Tap an item with its own tool to remove it.</li>
-                        <li>Tap the tool again to put it down, then select. Tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions.</li>
+                        <li>Tap a tool, then a cell, or drag it there, to place one item. As you place it, drag to aim an emitter or arrow, or up and down to set a sound's pitch.</li>
+                        <li>With no tool picked, tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions, or a sound up or down to change its pitch.</li>
                         <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
-                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 3 are the tools, X the trash, R turns, C copies, Delete deletes, Space plays, Esc backs out.</li>
+                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 3 are the tools, X the trash, R turns, + and - change pitch, C copies, Delete deletes, Space plays, Esc backs out.</li>
                     </ul>
                 </div>
             }
@@ -106,7 +106,7 @@
                         {
                             <button type="button" class="sq" @onclick="TurnSelected" aria-label="Turn clockwise" title="Turn clockwise"><Icon Name="turn" /></button>
                         }
-                        <button type="button" class="sq" @onclick="CopySelected" aria-label="Copy" title="Copy: paint more like this"><Icon Name="copy" /></button>
+                        <button type="button" class="sq" @onclick="CopySelected" aria-label="Copy" title="Copy: place another like this"><Icon Name="copy" /></button>
                         <button type="button" class="sq danger" @onclick="_editor.DeleteSelected" aria-label="Delete" title="Delete"><Icon Name="trash" /></button>
                     </div>
                 </div>
@@ -190,6 +190,10 @@
     {
         <div class="ghost" style="left: @(Invariant(drag.X))px; top: @(Invariant(drag.Y))px">@drag.Icon</div>
     }
+    @if (_pitchDrag is { Decided: true } pitching && _editor.PressedSound is { } pitched && _world.Sounds.TryGetValue(pitched, out var tuned))
+    {
+        <div class="ghost pitch-tag" style="left: @(Invariant(pitching.AtX))px; top: @(Invariant(pitching.AtY))px">@PitchText(tuned) <span>@tuned.Note</span></div>
+    }
     @if (_toast is not null)
     {
         <p class="toast" role="status">@_toast</p>
@@ -217,6 +221,21 @@
         public bool Moved { get; init; }
         /// <summary>The cell it would drop on.</summary>
         public Hex? Over { get; init; }
+    }
+
+    /// <summary>A press on a sound from where it went down, in CSS pixels, which may turn out to be a drag up or down for its pitch.</summary>
+    /// <param name="From">The pitch at the press.</param>
+    private sealed record PitchDrag(double X, double Y, int From)
+    {
+        /// <summary>How far a drag goes before its direction is judged, and before the pitch starts to change.</summary>
+        public const double DeadZone = 12;
+        /// <summary>Times further up or down than sideways. The next cells are at 60 degrees, so moving to one falls short of it.</summary>
+        public const double Steepness = 2.2;
+        public const double PerSemitone = 10;
+        /// <summary>It is for the pitch.</summary>
+        public bool Decided { get; init; }
+        public double AtX { get; init; }
+        public double AtY { get; init; }
     }
 
     private const string SettingsKey = "hexabeat.settings";
@@ -249,6 +268,7 @@
     private bool _playing = true;
     private bool _menuOpen, _helpOpen, _toolsHidden, _pressing, _skipRender;
     private ToolDrag? _toolDrag;
+    private PitchDrag? _pitchDrag;
     /// <summary>The cell the keys act on, shown from the first arrow press until the board is touched.</summary>
     private Hex? _cursor;
     private string? _toast;
@@ -324,7 +344,7 @@
 
     private RenderFragment SoundFields(SoundTile tile, Action<SoundTile> set) => __builder =>
     {
-        <NumberField Label="Pitch" Value="tile.Pitch" Shown="@(tile.Pitch > 0 ? $"+{tile.Pitch}" : tile.Pitch.ToString())" Min="SoundTile.MinPitch" Max="SoundTile.MaxPitch"
+        <NumberField Label="Pitch" Value="tile.Pitch" Shown="@PitchText(tile)" Min="SoundTile.MinPitch" Max="SoundTile.MaxPitch"
                      Changed="v => SetPitch(tile with { Pitch = v }, set)" />
         <p class="hint">Semitones. Plays @tile.Note.</p>
     };
@@ -333,9 +353,30 @@
     private void SetPitch(SoundTile tile, Action<SoundTile> set)
     {
         set(tile);
+        PlayNow(tile);
+    }
+
+    private void PlayNow(SoundTile tile)
+    {
         double now = _js.Invoke<double>("hexabeat.now");
         if (now >= 0) Play(tile, now);
     }
+
+    /// <summary>The pitch keys: the selected sound, or what the held sound tool places.</summary>
+    private void StepPitch(int by)
+    {
+        var (tile, set) = _editor switch
+        {
+            { Tool: SoundTool t } => (_editor.Brush(t.Sound), (Action<SoundTile>)_editor.SetBrush),
+            { Tool: null, Selected: { Layer: Layer.Sound, At: var at } } => (_world.Sounds[at], t => _world.SetSound(at, t)),
+            _ => (null, null),
+        };
+        if (tile is null || set is null) return;
+        int pitch = Math.Clamp(tile.Pitch + by, SoundTile.MinPitch, SoundTile.MaxPitch);
+        if (pitch != tile.Pitch) SetPitch(tile with { Pitch = pitch }, set);
+    }
+
+    private static string PitchText(SoundTile tile) => tile.Pitch > 0 ? $"+{tile.Pitch}" : tile.Pitch.ToString();
 
     private void TurnSelected()
     {
@@ -355,7 +396,7 @@
         if (_editor.Selected is not { } sel) return;
         string name = NameOf(sel).ToLowerInvariant();
         _editor.CopySelected();
-        _ = Toast($"Painting copies of this {name}.");
+        _ = Toast($"Tap a cell to place a copy of this {name}.");
     }
 
     private RenderFragment MenuList => __builder =>
@@ -485,16 +526,42 @@
         _cursor = null;
         var (x, y) = PointUnder(e);
         _editor.Press(HexShape.CellAt(x, y), NodeUnder(x, y));
+        _pitchDrag = _editor.PressedSound is { } at ? new(e.ClientX, e.ClientY, _world.Sounds[at].Pitch) : null;
     }
 
     private void BoardMove(PointerEventArgs e)
     {
-        if (!_pressing || !e.IsPrimary || !_editor.Drag(CellUnder(e))) _skipRender = true;
+        if (!_pressing || !e.IsPrimary)
+        {
+            _skipRender = true;
+            return;
+        }
+        // On a placed sound, the way the drag sets out says whether it is for the pitch or to move it, and it stays that
+        // until it is let go. On one just being placed it can only be for the pitch.
+        if (_pitchDrag is { Decided: false } start)
+        {
+            double dx = Math.Abs(e.ClientX - start.X), dy = Math.Abs(e.ClientY - start.Y);
+            if (double.Hypot(dx, dy) < PitchDrag.DeadZone)
+            {
+                _skipRender = true;
+                return;
+            }
+            _pitchDrag = _editor.Tool is not null || dy >= PitchDrag.Steepness * dx ? start with { Decided = true } : null;
+        }
+        if (_pitchDrag is { } drag)
+        {
+            double up = drag.Y - e.ClientY;
+            int semitones = (int)(Math.Sign(up) * Math.Max(0, Math.Abs(up) - PitchDrag.DeadZone) / PitchDrag.PerSemitone);
+            _pitchDrag = drag with { AtX = e.ClientX, AtY = e.ClientY };
+            if (_editor.DragPitch(drag.From + semitones) is { } changed) PlayNow(changed);
+        }
+        else if (!_editor.Drag(CellUnder(e))) _skipRender = true;
     }
 
     private void BoardUp(bool cancelled)
     {
         _pressing = false;
+        _pitchDrag = null;
         _editor.Release(cancelled);
         ExplainBlocked();
     }
@@ -526,6 +593,8 @@
             case " ": _playing = !_playing; break;
             case "r": TurnSelected(); break;
             case "c": CopySelected(); break;
+            case "+" or "=": StepPitch(1); break;
+            case "-": StepPitch(-1); break;
             case "x": _editor.Pick(new TrashTool()); break;
             case "Enter":
                 if (_cursor is not { } at) break;

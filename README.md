@@ -4,19 +4,22 @@ A generative music app on a hex grid. Place tiles that send signals across the c
 let the two make music between them.
 
 A cell can hold one **Engine** item, the icon in its middle, and one **Sound**, the pattern of its border.
-Placing and editing work as in Cloak and Adder's room editor:
+Placing and editing work much as in Cloak and Adder's room editor:
 
-- **Place:** tap a tool at the bottom, then a cell, or drag the tool onto a cell. Tapping a cell that already has that item
-  removes it. Drag to paint more sounds, or to go on removing them. Drag from a newly placed emitter or arrow to aim it.
+- **Place:** tap a tool at the bottom, then a cell, or drag the tool onto a cell. That places one item, selects it and puts the
+  tool down. Dragging as you place it aims an emitter or arrow, or sets a sound's pitch. Tapping a cell that already has that item
+  removes it.
 - **Tool settings:** a held tool's popup sets what new items get. Its arrow folds it away. Tap the tool again, or the **X**, to put it down.
 - **Select:** with no tool held, tap an item. Tap again for the other item on the same cell. Drag a selected item to move it.
-- **Item settings:** a selected item's popup has buttons for its settings, copy (paint more like it) and delete. Engine items also have
+- **Pitch:** drag a sound straight up or down to raise or lower its pitch. A drag that sets out sideways or towards a neighbouring
+  cell moves it.
+- **Item settings:** a selected item's popup has buttons for its settings, copy (place another like it) and delete. Engine items also have
   one that turns them a sixth clockwise.
 - **Direction nodes:** a selected engine item shows each of its directions as a yellow node on the next cell that way, or on its own
   side if the grid ends there. Drag a node to change that direction. Two that meet swap places.
 - **Trash:** deletes the selected item, or with none selected clears every cell you tap or drag over.
 - **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 3 pick the tools,
-  X the trash. R turns, C copies, Delete deletes, Space plays and pauses. Esc closes a popup, then puts down the tool or selection.
+  X the trash. R turns, + and - change pitch, C copies, Delete deletes, Space plays and pauses. Esc closes a popup, then puts down the tool or selection.
 - **i** shows how to play. **⋯** has the global settings (tempo, volume, motion), which are saved on the device.
 
 The UI follows Cloak and Adder's
@@ -51,7 +54,7 @@ dotnet test
 ## Layout
 
 - `src/Hexabeat.Core`: the grid, items and signals, with no notion of real time or the browser.
-  `World.Advance()` works out one step. `Editor` is placing, painting, selecting and moving items.
+  `World.Advance()` works out one step. `Editor` is placing, selecting and moving items.
 - `src/Hexabeat.Web`: the Blazor WebAssembly app. `BeatView.razor` draws the board, tools and popups and runs the clock. It
   works steps out 100 ms ahead of the audio clock, so notes land exactly on time however late a timer fires.
 - `tests/Hexabeat.Tests`: tests for the core.

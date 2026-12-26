@@ -116,6 +116,9 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 /* A tool on its way to a cell, just above the finger. */
 .ghost { position: fixed; z-index: 20; pointer-events: none; transform: translate(-50%, -120%); padding: 6px; border-radius: 6px;
     background: var(--panel); border: 1px solid var(--text); box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+/* The pitch a drag is setting. */
+.pitch-tag { font: 600 15px var(--mono); white-space: nowrap; transform: translate(-50%, -170%); }
+.pitch-tag span { color: var(--text-dim); font-weight: 400; }
 .ghost svg { display: block; width: 30px; height: 30px; }
 
 /* Settings float over the grid, beside the item they belong to or above the tools. --tile is a cell's width on

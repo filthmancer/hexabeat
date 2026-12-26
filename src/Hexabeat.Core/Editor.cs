@@ -14,7 +14,7 @@ public enum Layer { Engine, Sound }
 public sealed record Selection(Hex At, Layer Layer);
 
 /// <summary>
-/// Placing, painting, selecting and moving items, with the same mechanics as Cloak and Adder's room editor.
+/// Placing, selecting and moving items, much as in Cloak and Adder's room editor, but a tool places one item and is put down.
 /// Takes presses and drags as cells; where they are on screen is the caller's business.
 /// </summary>
 public sealed class Editor
@@ -27,8 +27,10 @@ public sealed class Editor
     private bool _pressed;
     /// <summary>The last cell the press in progress was over, so each is dealt with once.</summary>
     private Hex? _last;
-    /// <summary>The press removed what the tool places, so the drag goes on removing it.</summary>
-    private bool _erasing;
+    /// <summary>The press used up the held tool, which is put down when it is let go. Not the trash, which stays.</summary>
+    private bool _used;
+    /// <summary>What that placed, to be selected then.</summary>
+    private Selection? _placed;
     /// <summary>
     /// The way of an engine item that the drag points at the pointer: the item as it was at the press, which of its
     /// ways, and where that points now.
@@ -49,6 +51,9 @@ public sealed class Editor
     public bool SettingsOpen { get; set; }
     /// <summary>The selection is being dragged.</summary>
     public bool Moving { get; private set; }
+
+    /// <summary>The sound this press selected or placed, whose pitch a drag up or down can set.</summary>
+    public Hex? PressedSound { get; private set; }
 
     /// <summary>The selection was last dragged to a cell that already holds one of its layer, so it stayed behind.</summary>
     public bool Blocked { get; private set; }
@@ -109,6 +114,7 @@ public sealed class Editor
         {
             if (Selected?.At == at) _cycle = true;
             else Selected = ItemsAt(at).FirstOrDefault();
+            if (Selected is { Layer: Layer.Sound }) PressedSound = at;
         }
         else Use(Tool, at);
     }
@@ -118,11 +124,12 @@ public sealed class Editor
     {
         Selected = null;
         // Pressing a cell that already has what the tool places removes it.
-        if (Remove(tool, at)) _erasing = true;
-        else
+        _used = tool is not TrashTool;
+        if (!Remove(tool, at))
         {
-            Apply(tool, at);
+            _placed = Apply(tool, at);
             if (tool is EngineTool t) _aim = (at, Brush(t.Kind), Brush(t.Kind).Dir, Brush(t.Kind).Dir);
+            else if (tool is SoundTool) PressedSound = at;
         }
     }
 
@@ -146,13 +153,22 @@ public sealed class Editor
         }
         if (!_world.Contains(at)) return false;
         if (Tool is null) return MoveSelected(at);
-        if (_erasing) return Remove(Tool, at);
-        // Engine items go down one to a press.
-        if (Tool is EngineTool) return false;
-        // A sound painted over the same sound leaves it, and its pitch, alone.
-        if (Tool is SoundTool s && _world.Sounds.TryGetValue(at, out var there) && there.Sound == s.Sound) return false;
+        // Items go down one to a press. Only the trash goes on over other cells.
+        if (Tool is not TrashTool) return false;
         Apply(Tool, at);
         return true;
+    }
+
+    /// <summary>Sets the pitch of <see cref="PressedSound"/>, as near as its range allows. Returns the sound if that changed it.</summary>
+    public SoundTile? DragPitch(int pitch)
+    {
+        // The press is a drag now, not a tap.
+        _cycle = false;
+        pitch = Math.Clamp(pitch, SoundTile.MinPitch, SoundTile.MaxPitch);
+        if (PressedSound is not { } at || !_world.Sounds.TryGetValue(at, out var tile) || tile.Pitch == pitch) return null;
+        tile = tile with { Pitch = pitch };
+        _world.SetSound(at, tile);
+        return tile;
     }
 
     public void Release(bool cancelled = false)
@@ -163,8 +179,14 @@ public sealed class Editor
             Selected = items.Count == 0 ? null : items[(items.IndexOf(sel) + 1) % items.Count];
         }
         if (_under is { } under && !cancelled && ItemsAt(under).FirstOrDefault() is { } item) Selected = item;
-        _pressed = _erasing = _cycle = Moving = false;
-        _last = _under = null;
+        if (_used)
+        {
+            PutDown();
+            Selected = _placed;
+        }
+        _placed = null;
+        _pressed = _used = _cycle = Moving = false;
+        _last = _under = PressedSound = null;
         _aim = null;
     }
 
@@ -172,13 +194,8 @@ public sealed class Editor
     public void Drop(Tool tool, Hex cell)
     {
         if (!_world.Contains(cell)) return;
-        Apply(tool, cell);
-        Selected = tool switch
-        {
-            EngineTool => new(cell, Layer.Engine),
-            SoundTool => new(cell, Layer.Sound),
-            _ => null,
-        };
+        if (tool is not TrashTool) PutDown();
+        Selected = Apply(tool, cell);
     }
 
     public void DeleteSelected()
@@ -189,7 +206,7 @@ public sealed class Editor
         Selected = null;
     }
 
-    /// <summary>Takes up the tool for the selected item, set to paint more with the same settings.</summary>
+    /// <summary>Takes up the tool for the selected item, set to place another with the same settings.</summary>
     public void CopySelected()
     {
         if (Selected is not { } sel) return;
@@ -216,16 +233,21 @@ public sealed class Editor
         return items;
     }
 
-    private void Apply(Tool tool, Hex cell)
+    /// <summary>Uses a tool on a cell. Returns what it placed, if it is one that does.</summary>
+    private Selection? Apply(Tool tool, Hex cell)
     {
         switch (tool)
         {
-            case EngineTool t: _world.SetEngine(cell, Brush(t.Kind)); break;
-            case SoundTool t: _world.SetSound(cell, Brush(t.Sound)); break;
-            case TrashTool:
+            case EngineTool t:
+                _world.SetEngine(cell, Brush(t.Kind));
+                return new(cell, Layer.Engine);
+            case SoundTool t:
+                _world.SetSound(cell, Brush(t.Sound));
+                return new(cell, Layer.Sound);
+            default:
                 _world.RemoveEngine(cell);
                 _world.RemoveSound(cell);
-                break;
+                return null;
         }
     }
 

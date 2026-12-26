@@ -20,13 +20,28 @@ public class EditorTests
     }
 
     [Fact]
-    public void Dragging_a_sound_paints_it_and_starting_on_one_erases()
+    public void A_tool_places_one_item_and_goes_back_to_selecting_with_it_selected()
     {
         _editor.Pick(Sine);
         Stroke(A, B, C);
-        Assert.Equal(3, _world.Sounds.Count);
-        Stroke(A, B);
-        Assert.Equal(C, Assert.Single(_world.Sounds).Key);
+        Assert.Equal(A, Assert.Single(_world.Sounds).Key);
+        Assert.Null(_editor.Tool);
+        Assert.Equal(new Selection(A, Layer.Sound), _editor.Selected);
+
+        _editor.Pick(Emitter);
+        _editor.Drop(Sine, B);
+        Assert.Null(_editor.Tool);
+    }
+
+    [Fact]
+    public void Using_a_tool_on_its_own_item_removes_it()
+    {
+        _editor.Drop(Sine, A);
+        _editor.Pick(Sine);
+        Stroke(A);
+        Assert.Empty(_world.Sounds);
+        Assert.Null(_editor.Tool);
+        Assert.Null(_editor.Selected);
     }
 
     [Fact]
@@ -35,6 +50,7 @@ public class EditorTests
         _editor.Pick(Emitter);
         Stroke(A, new Hex(-1, 0), new Hex(-2, 1));
         Assert.Equal(HexDir.W, Assert.Single(_world.Engines).Value.Dir);
+        _editor.Pick(Emitter);
         Stroke(B, new Hex(1, 5));
         Assert.Equal(HexDir.SE, _world.Engines[B].Dir);
     }
@@ -104,8 +120,11 @@ public class EditorTests
         Assert.Equal(A, Assert.Single(_world.Engines).Key);
         Assert.Null(_editor.Tool);
 
+        _editor.Drop(Emitter, C);
+        Stroke(B);
         _editor.Pick(new TrashTool());
-        Stroke(A);
+        Stroke(A, B, C);
+        Assert.Equal(new TrashTool(), _editor.Tool);
         Assert.Empty(_world.Engines);
         Assert.Empty(_world.Sounds);
     }
@@ -120,5 +139,36 @@ public class EditorTests
             _editor.Pick(tool);
             Assert.Null(_editor.Tool);
         }
+    }
+
+    [Fact]
+    public void A_pitch_drag_sets_the_pressed_sound_within_its_range()
+    {
+        _editor.Pick(Sine);
+        _editor.Press(A);
+        Assert.Equal(5, _editor.DragPitch(5)?.Pitch);
+        Assert.Null(_editor.DragPitch(5));
+        Assert.Equal(12, _editor.DragPitch(40)?.Pitch);
+        _editor.Release();
+        Assert.Null(_editor.DragPitch(0));
+        // What the tool places next is unchanged.
+        Assert.Equal(0, _editor.Brush(Sound.Sine).Pitch);
+
+        // Pressing it with the tool removes it, so there is nothing to set.
+        _editor.Pick(Sine);
+        _editor.Press(A);
+        Assert.Null(_editor.PressedSound);
+    }
+
+    [Fact]
+    public void A_pitch_drag_keeps_the_selection_where_there_is_an_engine_too()
+    {
+        _editor.Drop(Emitter, A);
+        _editor.Drop(Sine, A);
+        _editor.Press(A);
+        _editor.DragPitch(-3);
+        _editor.Release();
+        Assert.Equal(new Selection(A, Layer.Sound), _editor.Selected);
+        Assert.Equal(-3, _world.Sounds[A].Pitch);
     }
 }
