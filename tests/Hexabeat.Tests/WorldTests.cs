@@ -120,7 +120,7 @@ public class WorldTests
     public void An_emitter_goes_off_on_the_beats_it_is_set_to()
     {
         var world = new World(0);
-        // Every 2 beats from beat 2: the backbeat.
+        // Every 4 beats from beat 3: the backbeat, in eighths.
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 4, Offset: 2));
         var steps = Enumerable.Range(0, 12).Select(_ => world.Advance()).Where(f => f.Pulses.Count > 0).Select(f => f.Step);
         Assert.Equal(new[] { 2, 6, 10 }, steps);

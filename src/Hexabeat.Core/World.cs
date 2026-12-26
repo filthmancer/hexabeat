@@ -13,13 +13,10 @@ public sealed record Frame(int Step, IReadOnlyList<Pulse> Pulses, IReadOnlyList<
 
 /// <summary>
 /// The grid, what is on it, and the signals crossing it. Knows nothing of real time: whoever owns it calls
-/// <see cref="Advance"/> once a step.
+/// <see cref="Advance"/> once a step. A step is one beat, and step 0 is beat 1.
 /// </summary>
 public sealed class World
 {
-    /// <summary>A step is half a beat. Step 0 is beat 1.</summary>
-    public const int StepsPerBeat = 2;
-
     private readonly Dictionary<Hex, EngineTile> _engines = new();
     private readonly Dictionary<Hex, SoundTile> _sounds = new();
     private List<Pulse> _pulses = new();

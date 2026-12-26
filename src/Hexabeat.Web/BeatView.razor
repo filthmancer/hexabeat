@@ -180,7 +180,7 @@
             }
         </div>
         <div class="dock-box dock-play">
-            <span class="dock-name">Beat @(Math.Max(0, _shown.Step) / World.StepsPerBeat + 1)</span>
+            <span class="dock-name">Beat @(Math.Max(0, _shown.Step) + 1)</span>
             <button type="button" class="sq play" @onclick="TogglePlay" aria-label="@(_playing ? "Pause" : "Play")">
                 <Icon Name="@(_playing ? "pause" : "play")" />
             </button>
@@ -207,7 +207,13 @@
     private sealed class Settings
     {
         public const int MinBpm = 40, MaxBpm = 240, VolumeStep = 5;
+        /// <summary>Quarter notes a minute, whatever the beat unit.</summary>
         public int Bpm { get; set; } = 120;
+        public const int MinBeatPower = 2, MaxBeatPower = 4;
+        /// <summary>The note a beat is, as the power of two under the line in a time signature: 3 for the 8 in 4/8.</summary>
+        public int BeatPower { get; set; } = 3;
+        [System.Text.Json.Serialization.JsonIgnore]
+        public int BeatUnit => 1 << BeatPower;
         /// <summary>Percent.</summary>
         public int Volume { get; set; } = 100;
         /// <summary>Off, signals and sounds show on their cells without fading.</summary>
@@ -281,7 +287,7 @@
     /// <summary>What the settings popup was last placed for, so it is only measured again when that changes.</summary>
     private object? _placedFor;
 
-    private double StepSeconds => 60.0 / _settings.Bpm / World.StepsPerBeat;
+    private double StepSeconds => 60.0 / _settings.Bpm * 4 / _settings.BeatUnit;
     private bool ToolsShown => !_toolsHidden || _editor.Tool is not null;
     /// <summary>The selection, when its popup shows: not under a held tool, whose own settings show instead.</summary>
     private Selection? ShowsSelected => _editor.Tool is null ? _editor.Selected : null;
@@ -290,7 +296,6 @@
 
     private static string Bool(bool b) => b ? "true" : "false";
     private static string Invariant(double d) => FormattableString.Invariant($"{d:0.###}");
-    private static string Beats(int steps) => FormattableString.Invariant($"{steps / (double)World.StepsPerBeat:0.#}");
 
     private static string NameOf(HexDir dir) => Directions.First(d => d.Dir == dir).Name;
     /// <summary>Where a sound's pitch is between the lowest and the highest, for its colour in app.css.</summary>
@@ -342,19 +347,19 @@
                 }
             </select>
         </label>
-        <NumberField Label="Every, beats" Value="tile.Every" Shown="@Beats(tile.Every)" Min="1" Max="EngineTile.MaxEvery" Changed="v => set(tile.WithEvery(v))" />
-        <NumberField Label="First beat" Value="tile.Offset" Shown="@Beats(tile.Offset + World.StepsPerBeat)" Min="0" Max="tile.Every - 1" Changed="v => set(tile with { Offset = v })" />
+        <NumberField Label="Every, beats" Value="tile.Every" Min="1" Max="EngineTile.MaxEvery" Changed="v => set(tile.WithEvery(v))" />
+        <NumberField Label="First beat" Value="tile.Offset" Shown="@((tile.Offset + 1).ToString())" Min="0" Max="tile.Every - 1" Changed="v => set(tile with { Offset = v })" />
         <NumberField Label="Life, steps" Value="tile.Life" Min="1" Max="EngineTile.MaxLife" Changed="v => set(tile with { Life = v })" />
-        <p class="hint">Emits on beats @string.Join(", ", Enumerable.Range(0, 4).Select(i => Beats(tile.Offset + i * tile.Every + World.StepsPerBeat)))…</p>
+        <p class="hint">Emits on beats @string.Join(", ", Enumerable.Range(0, 4).Select(i => tile.Offset + i * tile.Every + 1))… A beat is 1/@_settings.BeatUnit.</p>
     };
 
     private RenderFragment SoundFields(SoundTile tile, Action<SoundTile> set) => __builder =>
     {
         <NumberField Label="Pitch" Value="tile.Pitch" Shown="@PitchText(tile)" Min="SoundTile.MinPitch" Max="SoundTile.MaxPitch"
                      Changed="v => SetAndHear(tile with { Pitch = v }, set)" />
-        <NumberField Label="Length" Value="tile.Length" Shown="@FormattableString.Invariant($"{tile.Beats:0.##}")" Min="1" Max="SoundTile.MaxLength"
+        <NumberField Label="Length" Value="tile.Length" Shown="@FormattableString.Invariant($"{tile.Quarters:0.##}")" Min="1" Max="SoundTile.MaxLength"
                      Changed="v => SetAndHear(tile with { Length = v }, set)" />
-        <p class="hint">Plays @tile.Note. Pitch is in semitones, length in beats.</p>
+        <p class="hint">Plays @tile.Note. Pitch is in semitones, length in quarter notes.</p>
     };
 
     /// <summary>Sets a sound's settings and plays it, to hear what they do.</summary>
@@ -410,7 +415,8 @@
     {
         <div class="menu-list" role="dialog" aria-label="Settings">
             @* Settings change in place and the menu stays open. *@
-            @MenuSection("Timing", @<NumberField Label="Tempo, bpm" Value="_settings.Bpm" Min="Settings.MinBpm" Max="Settings.MaxBpm" Changed="v => { _settings.Bpm = v; SaveSettings(); }" />)
+            @MenuSection("Timing", @<text><NumberField Label="Tempo, bpm" Value="_settings.Bpm" Min="Settings.MinBpm" Max="Settings.MaxBpm" Changed="v => { _settings.Bpm = v; SaveSettings(); }" />
+                <NumberField Label="Beat unit" Value="_settings.BeatPower" Shown="@($"1/{_settings.BeatUnit}")" Min="Settings.MinBeatPower" Max="Settings.MaxBeatPower" Changed="v => { _settings.BeatPower = v; SaveSettings(); }" /></text>)
             @MenuSection("Audio", @<NumberField Label="Volume, %" Value="_settings.Volume / Settings.VolumeStep" Shown="@_settings.Volume.ToString()" Min="0" Max="100 / Settings.VolumeStep"
                                                 Changed="v => { _settings.Volume = v * Settings.VolumeStep; SaveSettings(); }" />)
             @MenuSection("Display", @<button type="button" role="switch" aria-checked="@Bool(_settings.Motion)" @onclick="() => { _settings.Motion = !_settings.Motion; SaveSettings(); }">Motion: @(_settings.Motion ? "On" : "Off")</button>)
@@ -442,6 +448,7 @@
             if (_js.Invoke<string?>("localStorage.getItem", SettingsKey) is { } json && JsonSerializer.Deserialize<Settings>(json) is { } saved)
             {
                 _settings.Bpm = Math.Clamp(saved.Bpm, Settings.MinBpm, Settings.MaxBpm);
+                _settings.BeatPower = Math.Clamp(saved.BeatPower, Settings.MinBeatPower, Settings.MaxBeatPower);
                 _settings.Volume = Math.Clamp(saved.Volume, 0, 100);
                 _settings.Motion = saved.Motion;
             }
@@ -761,7 +768,7 @@
         _nextStepAt += StepSeconds;
     }
 
-    private double Seconds(SoundTile tile) => tile.Beats * 60 / _settings.Bpm;
+    private double Seconds(SoundTile tile) => tile.Quarters * 60 / _settings.Bpm;
 
     private void TogglePlay()
     {

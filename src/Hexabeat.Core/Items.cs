@@ -10,12 +10,12 @@ public readonly record struct Way(HexDir Dir, int Weight = 1)
 
 /// <summary>An engine item on a cell, the ways it faces and, for an emitter, when it goes off.</summary>
 /// <param name="Ways">At least one, each in its own direction. Only an arrow can have more than one.</param>
-/// <param name="Every">Steps from one signal to the next.</param>
-/// <param name="Offset">Steps into each round that the signal goes out: 0 up to, not including, <paramref name="Every"/>.</param>
+/// <param name="Every">Beats from one signal to the next. A beat is one step.</param>
+/// <param name="Offset">Beats into each round that the signal goes out: 0 up to, not including, <paramref name="Every"/>.</param>
 /// <param name="Life">Steps a signal takes from the emitter before it dies.</param>
 public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife)
 {
-    public const int DefaultEvery = 4 * World.StepsPerBeat, MaxEvery = 16 * World.StepsPerBeat;
+    public const int DefaultEvery = 8, MaxEvery = 32;
     public const int DefaultLife = 16, MaxLife = 64;
     public const int MaxWays = 6;
 
@@ -84,19 +84,19 @@ public sealed record Sound(string Id, string Name, string Wave, double Frequency
 
 /// <summary>A sound on a cell.</summary>
 /// <param name="Pitch">Semitones up or down from the sound's own pitch.</param>
-/// <param name="Length">How long the note takes to die away, in parts of a beat, <see cref="LengthsPerBeat"/> to each.</param>
+/// <param name="Length">How long the note takes to die away, in parts of a quarter note, <see cref="LengthsPerQuarter"/> to each. The beat unit does not change it.</param>
 public sealed record SoundTile(Sound Sound, int Pitch = 0, int Length = SoundTile.DefaultLength)
 {
-    /// <summary>Finer than a step, so a note can be over well before the next one.</summary>
-    public const int LengthsPerBeat = 4;
-    public const int DefaultLength = LengthsPerBeat, MaxLength = 8 * LengthsPerBeat;
+    /// <summary>Finer than a step usually is, so a note can be over well before the next one.</summary>
+    public const int LengthsPerQuarter = 4;
+    public const int DefaultLength = LengthsPerQuarter, MaxLength = 8 * LengthsPerQuarter;
     public const int MinPitch = -12, MaxPitch = 12;
 
     private static readonly string[] Notes = { "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B" };
 
     public double Frequency => Sound.Frequency * Math.Pow(2, Pitch / 12.0);
 
-    public double Beats => Length / (double)LengthsPerBeat;
+    public double Quarters => Length / (double)LengthsPerQuarter;
 
     /// <summary>The nearest note, such as A4 for 440 Hz.</summary>
     public string Note

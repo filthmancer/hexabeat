@@ -22,26 +22,28 @@ Placing and editing work much as in Cloak and Adder's room editor:
   X the trash. R turns, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
 - **Step:** the button beside play/pause takes one step, playing its sounds, and waits. While playing it pauses first.
 - **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
-- **i** shows how to play. **⋯** has the global settings (tempo, volume, motion), which are saved on the device.
+- **i** shows how to play. **⋯** has the global settings (tempo, beat unit, volume, motion), which are saved on the device.
 
 The UI follows Cloak and Adder's
 [design bible](https://github.com/filthmancer/cloak-and-adder/blob/main/docs/design-bible.md).
 
 The items:
 
-- **Emitter** (engine): sends out a signal every so many beats (**Every**, half a beat to 16, default 4) starting from its **First beat**,
-  in steps of half a beat. Every 2 from beat 2 is the backbeat. All emitters count from the same beat 1, and the beat now playing
+- **Emitter** (engine): sends out a signal every so many beats (**Every**, 1 to 32, default 8) starting from its **First beat**,
+  both whole numbers of the **Beat unit**. With that at 1/8, every 4 from beat 3 is the backbeat. All emitters count from the same beat 1, and the beat now playing
   shows above the play button. The signal starts on the emitter's own cell and steps one cell at a time the way it points.
   It dies after taking as many steps as the emitter's **Life** (1 to 64, default 16).
 - **Arrow** (engine): sends a signal that lands on it off in a new direction. It has one to six directions, each with a **weight** from 1 to 9,
   and every signal takes one at random by weight.
 - **Sine** (sound): a sine tone at 440 Hz, with a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
-  and a **Length** of a quarter of a beat to 8 beats (default 1), which is how long the note takes to die away. It follows the tempo.
+  and a **Length** of a quarter of a quarter note to 8 quarter notes (default 1), which is how long the note takes to die away. It follows the tempo, not the beat unit.
 - A signal landing on a cell with a sound plays it, on that step. That includes the emitter's own cell.
   Signals pass through each other and through emitters.
 - At the sides of the grid a signal turns back the way it came on the next step. Signals that end up on the same cell
   going the same way become one, with the longer life of the two.
-- Two steps make a beat, so at 120 bpm a step is 250 ms.
+- A step is one beat, and the global **Beat unit** (1/4, 1/8 or 1/16, default 1/8) is the note a beat is, the lower number of a time signature.
+  Tempo counts quarter notes, so at 120 bpm a step is 250 ms at 1/8. Changing the unit leaves the emitters' numbers alone,
+  so 1/16 runs the whole grid twice as fast and 1/4 half as fast.
 
 Browsers only allow sound after a tap, so the clock starts with your first tap on the page.
 
