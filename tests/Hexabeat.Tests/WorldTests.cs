@@ -210,4 +210,51 @@ public class WorldTests
         Assert.Equal(frequency, tile.Frequency, 2);
         Assert.Equal(note, tile.Note);
     }
+
+    /// <summary>The steps, of the first few, on which a signal gets past a kill two cells from an emitter that goes off every beat.</summary>
+    private static List<int> StepsPast(int rest, int steps)
+    {
+        var world = new World(4);
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 1, Life: 3));
+        world.SetEngine(new Hex(2, 0), new EngineTile(EngineKind.Kill) with { Rest = rest });
+        return Enumerable.Range(0, steps).Where(_ => world.Advance().Pulses.Any(p => p.At == new Hex(3, 0))).ToList();
+    }
+
+    [Fact]
+    public void A_kill_with_no_rest_lets_nothing_past() => Assert.Empty(StepsPast(0, 40));
+
+    [Fact]
+    public void A_kill_lets_signals_pass_for_its_rest_and_then_kills_again()
+    {
+        // It kills on steps 2, 5 and 8, so what lands on the two steps after each is past it one step later.
+        Assert.Equal(new[] { 4, 5, 7, 8, 10 }, StepsPast(2, 11));
+        // The longest: it kills on step 2 and next on 35.
+        Assert.Equal(Enumerable.Range(4, 32), StepsPast(EngineTile.MaxRest, 37));
+    }
+
+    [Fact]
+    public void A_killed_signal_still_plays_the_sound_where_it_lands()
+    {
+        var world = new World(3);
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter));
+        world.SetEngine(new Hex(1, 0), new EngineTile(EngineKind.Kill));
+        world.SetSound(new Hex(1, 0), new SoundTile(Sound.Tone));
+        world.Advance();
+        Assert.Equal(new Hex(1, 0), Assert.Single(world.Advance().Hits).At);
+        var after = world.Advance();
+        Assert.Empty(after.Pulses);
+        Assert.Empty(after.Hits);
+    }
+
+    [Fact]
+    public void Signals_that_land_on_a_kill_together_all_die()
+    {
+        var world = new World(3);
+        world.SetEngine(new Hex(-1, 0), new EngineTile(EngineKind.Emitter));
+        world.SetEngine(new Hex(1, 0), new EngineTile(EngineKind.Emitter, HexDir.W));
+        world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Kill) with { Rest = 4 });
+        world.Advance();
+        Assert.Equal(2, world.Advance().Pulses.Count);
+        Assert.Empty(world.Advance().Pulses);
+    }
 }

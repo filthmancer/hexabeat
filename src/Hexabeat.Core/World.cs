@@ -9,7 +9,8 @@ public sealed record Pulse(int Id, Hex At, HexDir Dir, int Left);
 public sealed record Hit(Hex At, SoundTile Tile, IReadOnlyList<AppliedEffect> Effects);
 
 /// <summary>What there is to see and hear on one step.</summary>
-public sealed record Frame(int Step, IReadOnlyList<Pulse> Pulses, IReadOnlyList<Hit> Hits);
+/// <param name="Resting">The cells of kills that let signals pass on this step.</param>
+public sealed record Frame(int Step, IReadOnlyList<Pulse> Pulses, IReadOnlyList<Hit> Hits, IReadOnlySet<Hex> Resting);
 
 /// <summary>
 /// The grid, what is on it, and the signals crossing it. Knows nothing of real time: whoever owns it calls
@@ -30,6 +31,8 @@ public sealed class World
     private readonly HashSet<Hex> _disabled;
     /// <summary>Which of its ways each sequential arrow sends the next signal, once it has sent one.</summary>
     private readonly Dictionary<Hex, int> _turns = new();
+    /// <summary>The step each kill last killed on.</summary>
+    private readonly Dictionary<Hex, int> _killedOn = new();
     private List<Pulse> _pulses = new();
     private int _nextStep;
     private int _nextPulseId;
@@ -93,6 +96,8 @@ public sealed class World
         RemoveEffect(cell);
         // A sequential arrow keeps its place while its directions are edited.
         if (!tile.Sequential) _turns.Remove(cell);
+        // And a kill goes on resting while how long for is.
+        if (tile.Kind != EngineKind.Kill) _killedOn.Remove(cell);
         _engines[cell] = tile;
         Version++;
     }
@@ -117,6 +122,7 @@ public sealed class World
     public bool RemoveEngine(Hex cell)
     {
         _turns.Remove(cell);
+        _killedOn.Remove(cell);
         return Changed(_engines.Remove(cell));
     }
 
@@ -197,8 +203,8 @@ public sealed class World
 
     /// <summary>
     /// One step: pulses at the end of their life go, the others move a cell, or back the way they came if the next is disabled or off the grid,
-    /// and emitters on enabled cells whose turn it is start a pulse on their own cell. Pulses on an arrow are pointed one of its ways, at random or the next in turn. Then each cell
-    /// with a pulse on it sets off its sound, once however many pulses landed there.
+    /// and emitters on enabled cells whose turn it is start a pulse on their own cell. Pulses on an arrow are pointed one of its ways, at random or the next in turn. Those on a kill
+    /// that is not resting go no further. Then each cell with a pulse on it sets off its sound, once however many pulses landed there.
     /// </summary>
     public Frame Advance()
     {
@@ -208,11 +214,20 @@ public sealed class World
         {
             if (tile.Kind == EngineKind.Emitter && tile.EmitsOn(step) && IsEnabled(cell)) pulses.Add(new Pulse(_nextPulseId++, cell, tile.Dir, tile.Life));
         }
+        // Before any kill this step, so signals that land on one together all die.
+        var resting = _killedOn.Where(k => step - k.Value <= _engines[k.Key].Rest).Select(k => k.Key).ToHashSet();
         for (int i = 0; i < pulses.Count; i++)
         {
-            // One that dies here goes nowhere, so it does not use up a turn.
-            if (pulses[i].Left > 0 && _engines.TryGetValue(pulses[i].At, out var tile) && tile.Kind == EngineKind.Arrow)
-                pulses[i] = pulses[i] with { Dir = tile.Sequential ? NextInTurn(pulses[i].At, tile) : tile.Choose(_random) };
+            var at = pulses[i].At;
+            // One that dies here anyway goes nowhere, so it does not use up a turn or set a kill resting.
+            if (pulses[i].Left == 0 || !_engines.TryGetValue(at, out var tile)) continue;
+            if (tile.Kind == EngineKind.Arrow) pulses[i] = pulses[i] with { Dir = tile.Sequential ? NextInTurn(at, tile) : tile.Choose(_random) };
+            else if (tile.Kind == EngineKind.Kill && !resting.Contains(at))
+            {
+                // It is still there for this step, so it is seen to land and plays any sound.
+                pulses[i] = pulses[i] with { Left = 0 };
+                _killedOn[at] = step;
+            }
         }
         // Pulses on the same cell going the same way sound as one, so only the one with longest to live goes on.
         // However many emitters there are, that keeps the number of pulses down.
@@ -221,7 +236,7 @@ public sealed class World
 
         var hits = pulses.Select(p => p.At).Distinct()
             .Where(_sounds.ContainsKey).Select(at => new Hit(at, _sounds[at], EffectsOn(at))).ToList();
-        return new Frame(step, pulses, hits);
+        return new Frame(step, pulses, hits, resting);
     }
 
     private HexDir NextInTurn(Hex cell, EngineTile arrow)

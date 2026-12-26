@@ -10,7 +10,7 @@ public static class GridSave
     private sealed record Grid(List<Engine?>? Engines, List<Note?>? Sounds, List<Effect?>? Effects = null, List<Switched?>? Cells = null);
     /// <summary>A cell that is not as it is on a new grid.</summary>
     private sealed record Switched(int Q, int R, bool Enabled);
-    private sealed record Engine(int Q, int R, string? Kind, List<Facing?>? Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife, bool Sequential = false);
+    private sealed record Engine(int Q, int R, string? Kind, List<Facing?>? Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife, bool Sequential = false, int Rest = 0);
     private sealed record Facing(string? Dir, int Weight = 1);
     /// <param name="Length">Only in older saves, which have no <paramref name="Beats"/>: the length in sixteenth notes.</param>
     private sealed record Note(int Q, int R, string? Sound, int Pitch = 0, int? Beats = null, string? Wave = null,
@@ -24,7 +24,7 @@ public static class GridSave
 
     public static string Write(World world) => JsonSerializer.Serialize(new Grid(
         world.Engines.Select(e => (Engine?)new Engine(e.Key.Q, e.Key.R, e.Value.Kind.ToString(),
-            e.Value.Ways.Select(w => (Facing?)new Facing(w.Dir.ToString(), w.Weight)).ToList(), e.Value.Every, e.Value.Offset, e.Value.Life, e.Value.Sequential)).ToList(),
+            e.Value.Ways.Select(w => (Facing?)new Facing(w.Dir.ToString(), w.Weight)).ToList(), e.Value.Every, e.Value.Offset, e.Value.Life, e.Value.Sequential, e.Value.Rest)).ToList(),
         world.Sounds.Select(s => (Note?)new Note(s.Key.Q, s.Key.R, s.Value.Sound.Id, s.Value.Pitch, s.Value.Length, s.Value.Wave.ToString())).ToList(),
         world.Effects.Select(e => (Effect?)new Effect(e.Key.Q, e.Key.R, e.Value.Kind.ToString(), e.Value.Envelope,
             new(e.Value.Filter.Type.ToString(), e.Value.Filter.Cutoff, e.Value.Filter.Resonance, e.Value.Filter.Sweep),
@@ -58,7 +58,8 @@ public static class GridSave
             if (ways.Count == 0) continue;
             int every = Math.Clamp(e.Every, 1, EngineTile.MaxEvery);
             world.SetEngine(new(e.Q, e.R), new EngineTile(kind, kind == EngineKind.Arrow ? ways.ToArray() : new[] { ways[0] },
-                every, Math.Clamp(e.Offset, 0, every - 1), Math.Clamp(e.Life, 1, EngineTile.MaxLife), kind == EngineKind.Arrow && e.Sequential));
+                every, Math.Clamp(e.Offset, 0, every - 1), Math.Clamp(e.Life, 1, EngineTile.MaxLife), kind == EngineKind.Arrow && e.Sequential,
+                Math.Clamp(e.Rest, 0, EngineTile.MaxRest)));
         }
         foreach (var s in grid?.Sounds ?? new())
         {

@@ -79,7 +79,7 @@ public sealed class Editor
     public bool Blocked { get; private set; }
 
     /// <summary>The engine item whose directions show as nodes: the selected one, or the one being aimed as it is placed.</summary>
-    public Hex? Directed => _aim?.At ?? (Tool is null && Selected is { Layer: Layer.Engine } s ? s.At : null);
+    public Hex? Directed => _aim?.At ?? (Tool is null && Selected is { Layer: Layer.Engine } s && _world.Engines.TryGetValue(s.At, out var tile) && tile.Faces ? s.At : null);
 
     /// <summary>What a tool places, with the settings new ones get.</summary>
     public EngineTile Brush(EngineKind kind) => _engineBrushes[kind];
@@ -175,7 +175,7 @@ public sealed class Editor
         if (!Remove(tool, at))
         {
             _placed = Apply(tool, at);
-            if (tool is EngineTool t) _aim = (at, Brush(t.Kind), Brush(t.Kind).Dir, Brush(t.Kind).Dir);
+            if (tool is EngineTool t && Brush(t.Kind) is { Faces: true } tile) _aim = (at, tile, tile.Dir, tile.Dir);
             else if (tool is SoundTool) PressedSound = at;
         }
     }

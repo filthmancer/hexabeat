@@ -12,12 +12,13 @@ public class GridSaveTests
     {
         _world.SetEngine(new(0, 0), new EngineTile(EngineKind.Emitter, HexDir.NW, Every: 6, Offset: 3, Life: 40));
         _world.SetEngine(new(-1, 2), new EngineTile(EngineKind.Arrow, new[] { new Way(HexDir.W, 5), new Way(HexDir.SE) }, Sequential: true));
+        _world.SetEngine(new(1, 1), new EngineTile(EngineKind.Kill) with { Rest = 12 });
         _world.SetSound(new(0, 0), new SoundTile(Sound.Tone, -7, 10, Wave.Saw));
 
         var back = new World(3);
         GridSave.Read(back, GridSave.Write(_world), 8);
 
-        Assert.Equal(2, back.Engines.Count);
+        Assert.Equal(3, back.Engines.Count);
         foreach (var (cell, tile) in _world.Engines)
         {
             Assert.Equal(tile.Ways, back.Engines[cell].Ways);

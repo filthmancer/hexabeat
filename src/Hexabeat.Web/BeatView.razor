@@ -22,14 +22,14 @@
                 <div class="help" id="help">
                     <h2>How to play</h2>
                     <ul>
-                        <li>Emitters send signals across the grid, turning back at its sides and at disabled cells until their life runs out. Arrows send them another way, at random or in order. A signal landing on a sound plays it.</li>
+                        <li>Emitters send signals across the grid, turning back at its sides and at disabled cells until their life runs out. Arrows send them another way, at random or in order. A kill ends them, and can rest after each one, letting signals pass. A signal landing on a sound plays it.</li>
                         <li>An effect changes the sounds you link to it: ADSR shapes how each note swells and fades, Filter cuts its highs or lows. Drag the points on its graph. The link button picks which sounds. Link an ADSR to a filter and it sweeps the cutoff.</li>
                         <li>Tap a tool, then a cell, or drag it there, to place one item. As you place it, drag to aim an emitter or arrow, or up and down to set a sound's pitch.</li>
                         <li>With no tool picked, tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions, or a sound up or down to change its pitch.</li>
                         <li>The button beside play moves everything on by one step, sounds and all, then waits.</li>
                         <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
                         <li>The button above the trash enables and disables cells: tap one, or drag over several.</li>
-                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 4 are the tools, X the trash, E enables or disables cells, R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
+                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 5 are the tools, X the trash, E enables or disables cells, R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
                     </ul>
                 </div>
             }
@@ -56,7 +56,7 @@
                     }
                     @if (_world.Engines.TryGetValue(cell, out var engine))
                     {
-                        <EngineIcon Tile="engine" />
+                        <g class="@(engine.Kind == EngineKind.Kill && _shown.Resting.Contains(cell) ? "resting" : null)"><EngineIcon Tile="engine" /></g>
                     }
                     @if (_world.Effects.TryGetValue(cell, out var effect))
                     {
@@ -144,7 +144,7 @@
                     <span class="pop-name">@NameOf(shown)</span>
                     <div class="pop-btns">
                         <button type="button" class="sq pop-more" @onclick="() => _editor.SettingsOpen = !_editor.SettingsOpen" aria-label="Settings" title="Settings" aria-expanded="@Bool(_editor.SettingsOpen)"><Icon Name="down" /></button>
-                        @if (shown.Layer == Layer.Engine)
+                        @if (shown.Layer == Layer.Engine && _world.Engines[shown.At].Faces)
                         {
                             <button type="button" class="sq" @onclick="TurnSelected" aria-label="Turn clockwise" title="Turn clockwise"><Icon Name="turn" /></button>
                         }
@@ -330,7 +330,7 @@
     private IJSInProcessRuntime _js = null!;
     private DotNetObjectReference<BeatView>? _self;
     private Settings _settings = new();
-    private Frame _shown = new(-1, Array.Empty<Pulse>(), Array.Empty<Hit>());
+    private Frame _shown = new(-1, Array.Empty<Pulse>(), Array.Empty<Hit>(), new HashSet<Hex>());
     private HashSet<Hex> _pulsing = new();
     private double _nextStepAt;
     /// <summary>The <see cref="World.Version"/> that is in storage.</summary>
@@ -393,6 +393,7 @@
     private RenderFragment EngineFields(EngineTile tile, Action<EngineTile> set) => tile.Kind switch
     {
         EngineKind.Arrow => ArrowFields(tile, set),
+        EngineKind.Kill => KillFields(tile, set),
         _ => EmitterFields(tile, set),
     };
 
@@ -446,6 +447,14 @@
         <NumberField Label="First beat" Value="tile.Offset" Shown="@((tile.Offset + 1).ToString())" Min="0" Max="tile.Every - 1" Changed="v => set(tile with { Offset = v })" />
         <NumberField Label="Life, steps" Value="tile.Life" Min="1" Max="EngineTile.MaxLife" Changed="v => set(tile with { Life = v })" />
         <p class="hint">Emits on beats @string.Join(", ", Enumerable.Range(0, 4).Select(i => tile.Offset + i * tile.Every + 1))… A beat is 1/@_settings.BeatUnit.</p>
+    };
+
+    private RenderFragment KillFields(EngineTile tile, Action<EngineTile> set) => __builder =>
+    {
+        <NumberField Label="Rest, beats" Value="tile.Rest" Min="0" Max="EngineTile.MaxRest" Changed="v => set(tile with { Rest = v })" />
+        <p class="hint">@(tile.Rest == 0
+            ? "Kills every signal that lands on it. With a rest, it lets signals pass for that long after each kill."
+            : $"After a kill, lets signals pass for {tile.Rest} {(tile.Rest == 1 ? "beat" : "beats")} of 1/{_settings.BeatUnit}.")</p>
     };
 
     private RenderFragment SoundFields(SoundTile tile, Action<SoundTile> set) => __builder =>
@@ -569,7 +578,7 @@
             _editor.SetBrush(_editor.Brush(kind).Turned());
             return;
         }
-        if (_editor.Selected is { Layer: Layer.Engine, At: var at } && _world.Engines.TryGetValue(at, out var tile))
+        if (_editor.Selected is { Layer: Layer.Engine, At: var at } && _world.Engines.TryGetValue(at, out var tile) && tile.Faces)
         {
             _world.SetEngine(at, tile.Turned());
         }

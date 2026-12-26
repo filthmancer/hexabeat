@@ -13,16 +13,16 @@ Placing and editing work much as in Cloak and Adder's room editor:
 - **Select:** with no tool held, tap an item. Tap again for the other item on the same cell. Drag a selected item to move it.
 - **Pitch:** drag a sound straight up or down to raise or lower its pitch. A drag that sets out sideways or towards a neighbouring
   cell moves it.
-- **Item settings:** a selected item's popup has buttons for its settings, copy (place another like it) and delete. Engine items also have
+- **Item settings:** a selected item's popup has buttons for its settings, copy (place another like it) and delete. Emitters and arrows also have
   one that turns them a sixth clockwise.
-- **Direction nodes:** a selected engine item shows each of its directions as a yellow node on the next cell that way, or on its own
+- **Direction nodes:** a selected emitter or arrow shows each of its directions as a yellow node on the next cell that way, or on its own
   side if the grid ends there. Drag a node to change that direction. Two that meet swap places.
 - **Linking:** a new effect goes straight on to linking: tap sounds, or drag over several, to link them, and again to unlink them. **Done**, or a tap on an empty
   cell, ends it. The link button in the effect's popup starts it again. Dashed lines show the links, which follow when either end is moved.
 - **Graphs:** drag the points on an effect's graph, or use the numbers under it. A linked sound plays as you let go, to hear the change.
 - **Trash:** deletes the selected item, or with none selected clears every cell you tap or drag over.
 - **Cells:** the button above the trash enables and disables cells. Tap one to switch it, or drag to switch every cell you go over the same way as the first. Disabled cells only show, as outlines, while it is in use.
-- **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 4 pick the tools,
+- **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 5 pick the tools,
   X the trash, E the tool that enables and disables cells. R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
 - **Step:** the button beside play/pause takes one step, playing its sounds, and waits. While playing it pauses first.
 - **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
@@ -41,6 +41,9 @@ The items:
   - **Random**: each direction has a **weight** from 1 to 9, and every signal takes one at random by weight.
   - **Sequential**: each signal takes the next direction in the numbered order, then round again. Weights are kept but not used. The order starts from 1 when the page
     loads, when the arrow is placed or moved, and when it is switched to sequential. Editing its directions or pausing leaves it where it was.
+- **Kill** (engine): ends every signal that lands on it. A sound on the same cell still plays as it lands. Its **Rest** (0 to 32 beats, default 0) is how long it then
+  stays inactive, dimmed, letting signals pass: with 4, it lets them pass on the 4 beats after a kill and kills again from the 5th. Signals that land together all die.
+  Moving a kill wakes it.
 - **Tone** (sound): a steady tone at 440 Hz. Its **Wave** is a sine, with a curved border, or a saw, with a jagged one. It has a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
   and a **Length** of 1 to 32 beats (default 2), which is how long the note takes to die away. Like the emitters' beats, it is a whole number of the **Beat unit**. The border jiggles when a signal lands on it: a sine wobbles smoothly, a saw jumps about roughly.
 - **Effect**: changes the sounds linked to it, wherever they are. It is one of two kinds, and keeps its settings for both:

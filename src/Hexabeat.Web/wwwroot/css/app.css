@@ -79,6 +79,8 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .off > .floor { fill: transparent; stroke: var(--line); stroke-width: .05; }
 #board:not(.switching) .off > .floor { visibility: hidden; }
 .off :is(.engine-core, .engine-line, .sound-border) { opacity: .35; }
+/* A kill letting signals pass for a while. */
+.resting .engine-line { opacity: .35; }
 .engine-core { fill: var(--accent); }
 .engine-line { fill: none; stroke: var(--accent); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
 .effect-line { fill: none; stroke: var(--effect); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
@@ -115,12 +117,21 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .dock-stack { height: auto; flex: none; flex-direction: column; }
 .dock-name { position: absolute; left: 1px; bottom: 100%; margin-bottom: 4px; font: 11px var(--mono); color: var(--text-dim); white-space: nowrap; pointer-events: none; }
 .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 8px; }
-@media (max-width: 359px) {
-    .dock { gap: 3px; }
+/* Every tool has to fit beside the play buttons, so on narrow screens they close up, then get narrower. */
+@media (max-width: 419px) {
+    .dock { --tool: 28px; gap: 4px; }
     .dock .dock-box { padding: 3px; gap: 2px; }
-    .dock .dock-box .sq { width: 26px; }
+    .dock .dock-box .sq { width: var(--tool); }
+    .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 4px; }
+}
+@media (max-width: 389px) {
+    .dock { --tool: 26px; gap: 3px; }
     .dock .dock-name { font-size: 9px; }
     .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 3px; }
+}
+@media (max-width: 349px) {
+    .dock { --tool: 23px; max-width: calc(100% - 78px); }
+    .dock .dock-name { font-size: 8px; }
 }
 .dock-play { position: absolute; z-index: 5; right: 0; bottom: 0; }
 .dock-play .play { background: var(--play); border-color: var(--play); color: var(--void); }

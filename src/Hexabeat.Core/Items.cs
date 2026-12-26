@@ -1,6 +1,6 @@
 namespace Hexabeat.Core;
 
-public enum EngineKind { Emitter, Arrow }
+public enum EngineKind { Emitter, Arrow, Kill }
 
 /// <summary>A direction an engine item can send a signal, and how likely it is next to the item's others.</summary>
 public readonly record struct Way(HexDir Dir, int Weight = 1)
@@ -8,23 +8,27 @@ public readonly record struct Way(HexDir Dir, int Weight = 1)
     public const int MaxWeight = 9;
 }
 
-/// <summary>An engine item on a cell, the ways it faces and, for an emitter, when it goes off.</summary>
-/// <param name="Ways">At least one, each in its own direction. Only an arrow can have more than one.</param>
+/// <summary>An engine item on a cell, the ways it faces, for an emitter when it goes off, and for a kill how long it rests.</summary>
+/// <param name="Ways">At least one, each in its own direction. Only an arrow can have more than one. A kill's means nothing.</param>
 /// <param name="Every">Beats from one signal to the next. A beat is one step.</param>
 /// <param name="Offset">Beats into each round that the signal goes out: 0 up to, not including, <paramref name="Every"/>.</param>
 /// <param name="Life">Steps a signal takes from the emitter before it dies.</param>
 /// <param name="Sequential">An arrow sends signals each of its ways in turn, in the order they are listed, rather than at random by weight.</param>
+/// <param name="Rest">Beats after a kill has killed that it lets signals pass. With 0 it is always ready.</param>
 public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife,
-    bool Sequential = false)
+    bool Sequential = false, int Rest = 0)
 {
     public const int DefaultEvery = 8, MaxEvery = 32;
     public const int DefaultLife = 16, MaxLife = 64;
     public const int MaxWays = 6;
+    public const int MaxRest = 32;
 
     public EngineTile(EngineKind kind, HexDir dir = HexDir.E, int Every = DefaultEvery, int Offset = 0, int Life = DefaultLife)
         : this(kind, new[] { new Way(dir) }, Every, Offset, Life) { }
 
     public HexDir Dir => Ways[0].Dir;
+    /// <summary>Whether its ways do anything, so can be aimed and turned.</summary>
+    public bool Faces => Kind != EngineKind.Kill;
     public int TotalWeight => Ways.Sum(w => w.Weight);
 
     public bool EmitsOn(int step) => step % Every == Offset;
