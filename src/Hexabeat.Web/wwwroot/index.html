@@ -154,6 +154,56 @@
                 box.style.top = fitY(at[1]) + "px";
             };
             addEventListener("resize", place);
+
+            // The jiggle of a sound's border as it goes off. Each point of it moves by itself, so the shape bends
+            // rather than grows: a sine wobbles like jelly, and a saw is broken up into rough edges that jump about.
+            const jiggling = new Map(), calm = matchMedia("(prefers-reduced-motion: reduce)");
+            const attack = .04;
+            const jiggles = {
+                Sine: {
+                    seconds: .75,
+                    shape: (d, level, now, me) => d.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => {
+                        const a = Math.atan2(y, x), t = now * 2 * Math.PI;
+                        const by = 1 + level * (.2 * Math.sin(2 * a + me.turn + 2.6 * t) + .13 * Math.sin(3 * a - me.turn - 3.7 * t));
+                        return (x * by).toFixed(3) + "," + (y * by).toFixed(3);
+                    }),
+                },
+                Saw: {
+                    seconds: .45,
+                    shape: (d, level, now, me) => {
+                        const ends = d.match(/-?[\d.]+,-?[\d.]+/g).map(p => p.split(",").map(Number)), points = [];
+                        ends.forEach(([x, y], i) => {
+                            const [nx, ny] = ends[(i + 1) % ends.length], parts = i % 2 ? 1 : 4;
+                            for (let k = 0; k < parts; k++) points.push([x + (nx - x) * k / parts, y + (ny - y) * k / parts]);
+                        });
+                        // Held between jumps, or it would blur into a shimmer.
+                        if (!(now < me.jumpAt)) {
+                            me.jumpAt = now + .045;
+                            me.jumps = points.map((_, i) => [(i % 2 ? 1 : -1) * (.05 + .2 * Math.random()), .16 * (Math.random() - .5)]);
+                        }
+                        return "M" + points.map(([x, y], i) => {
+                            const [out, along] = me.jumps[i].map(v => v * level);
+                            return (x * (1 + out) - y * along).toFixed(3) + "," + (y * (1 + out) + x * along).toFixed(3);
+                        }).join("L") + "Z";
+                    },
+                },
+            };
+            const levelOf = (me, now) => {
+                const t = now - me.start, { seconds } = jiggles[me.path.dataset.wave];
+                return t < attack ? me.from + (1 - me.from) * Math.max(0, t) / attack : Math.max(0, 1 - (t - attack) / seconds) ** 2;
+            };
+            const drawJiggles = () => {
+                const now = performance.now() / 1000;
+                for (const [cell, me] of jiggling) {
+                    const { wave, border } = me.path.dataset, level = levelOf(me, now);
+                    if (level > 0 || now - me.start < attack) me.path.setAttribute("d", jiggles[wave].shape(border, level, now, me));
+                    else {
+                        me.path.setAttribute("d", border);
+                        jiggling.delete(cell);
+                    }
+                }
+                if (jiggling.size) requestAnimationFrame(drawJiggles);
+            };
             return {
                 /** A point of the page in a drawing's own units. */
                 pointIn: (id, x, y) => {
@@ -164,6 +214,14 @@
                 capture: (id, pointer) => { try { $(id).setPointerCapture(pointer); } catch { } },
                 placeByCell: (x, y, nodes) => { placed = { cell: [x, y], nodes }; place(); },
                 placeByTools: () => { placed = {}; place(); },
+                /** Sets off the border of the sound on a cell, given as "q,r". One still going swells again from where it is. */
+                jiggle: cell => {
+                    const path = document.querySelector(`[data-sound="${cell}"]`);
+                    if (!path || calm.matches) return;
+                    const now = performance.now() / 1000, last = jiggling.get(cell), going = last?.path === path ? last : null;
+                    if (!jiggling.size) requestAnimationFrame(drawJiggles);
+                    jiggling.set(cell, { path, start: now, from: going ? levelOf(going, now) : 0, turn: going?.turn ?? Math.random() * 6.28 });
+                },
                 /** One press, one call: the system's key repeat is ignored. */
                 onKey: view => document.addEventListener("keydown", e => {
                     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;

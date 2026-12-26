@@ -64,13 +64,12 @@
                     }
                 </g>
             }
-            @* Over every cell, as a border punches out past its own. *@
+            @* Over every cell, as a border jiggles out past its own. The page draws that from data-border (hexabeatUi.jiggle). *@
             <g>
                 @foreach (var (cell, sound) in _world.Sounds)
                 {
                     <g @key="cell" transform="@HexShape.Translate(cell)" class="sound @OffClass(cell)" style="@PitchStyle(sound)">
-                        @{ bool hit = _lastHit.TryGetValue(cell, out int hitStep); }
-                        <path @key="hitStep" d="@Border(sound)" class="sound-border @(hit ? "punch" : null)" />
+                        <path d="@Border(sound)" class="sound-border" data-sound="@cell.Q,@cell.R" data-wave="@sound.Wave" data-border="@Border(sound)" />
                     </g>
                 }
             </g>
@@ -981,7 +980,11 @@
         _pulsing = frame.Pulses.Select(p => p.At).ToHashSet();
         // Forget cells whose sound has gone, or the next one put there would flash.
         foreach (var cell in _lastHit.Keys.Where(c => !_world.Sounds.ContainsKey(c)).ToList()) _lastHit.Remove(cell);
-        foreach (var hit in frame.Hits) _lastHit[hit.At] = frame.Step;
+        foreach (var hit in frame.Hits)
+        {
+            _lastHit[hit.At] = frame.Step;
+            if (_settings.Motion) _js.InvokeVoid("hexabeatUi.jiggle", $"{hit.At.Q},{hit.At.R}");
+        }
     }
 
     public void Dispose()
