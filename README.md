@@ -26,6 +26,7 @@ Placing and editing work much as in Cloak and Adder's room editor:
   X the trash, E the tool that enables and disables cells. R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
 - **Step:** the button beside play/pause takes one step, playing its sounds, and waits. While playing it pauses first.
 - **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
+- **Export:** **⋯** > **Export grid as JSON** downloads the grid, every item's settings, the tempo and the beat unit as a file.
 - **i** shows how to play. **⋯** has the global settings (tempo, beat unit, volume, motion), which are saved on the device.
 
 The UI follows Cloak and Adder's

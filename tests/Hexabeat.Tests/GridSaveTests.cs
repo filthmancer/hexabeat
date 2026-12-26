@@ -83,4 +83,16 @@ public class GridSaveTests
         GridSave.Read(_world, $$"""{"Sounds":[{"Q":0,"R":0,"Sound":"sine","Length":{{sixteenths}}}]}""", beatUnit);
         Assert.Equal(beats, _world.Sounds[new(0, 0)].Length);
     }
+
+    [Fact]
+    public void An_export_holds_the_timing_and_the_whole_saved_grid()
+    {
+        foreach (var kind in Enum.GetValues<EngineKind>()) _world.SetEngine(new((int)kind, 0), new EngineTile(kind));
+        _world.SetSound(new(0, 0), new SoundTile(Sound.Tone, 4));
+
+        var root = System.Text.Json.Nodes.JsonNode.Parse(GridSave.Export(_world, 95, 8))!;
+
+        Assert.Equal((95, 8), ((int)root["Bpm"]!, (int)root["BeatUnit"]!));
+        Assert.Equal(GridSave.Write(_world), root["Grid"]!.ToJsonString());
+    }
 }

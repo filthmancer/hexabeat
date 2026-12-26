@@ -601,6 +601,7 @@
             @MenuSection("Audio", @<NumberField Label="Volume, %" Value="_settings.Volume / Settings.VolumeStep" Shown="@_settings.Volume.ToString()" Min="0" Max="100 / Settings.VolumeStep"
                                                 Changed="v => { _settings.Volume = v * Settings.VolumeStep; SaveSettings(); }" />)
             @MenuSection("Display", @<button type="button" role="switch" aria-checked="@Bool(_settings.Motion)" @onclick="() => { _settings.Motion = !_settings.Motion; SaveSettings(); }">Motion: @(_settings.Motion ? "On" : "Off")</button>)
+            <button type="button" @onclick="ExportGrid">Export grid as JSON</button>
             <button type="button" @onclick="() => { _settings = new(); SaveSettings(); }">Reset settings</button>
         </div>
     };
@@ -645,6 +646,10 @@
         _savedVersion = _world.Version;
         try { _js.InvokeVoid("localStorage.setItem", GridKey, GridSave.Write(_world)); } catch (JSException) { }
     }
+
+    /// <summary>Downloads the grid as a file, named by the time so one export does not replace another.</summary>
+    private void ExportGrid() => _js.InvokeVoid("hexabeatUi.download", $"hexabeat-{DateTime.Now:yyyy-MM-dd-HHmmss}.json",
+        GridSave.Export(_world, _settings.Bpm, _settings.BeatUnit));
 
     private void LoadGrid()
     {
