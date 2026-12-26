@@ -1,0 +1,33 @@
+name: Safari sound check
+on:
+  push:
+    branches: ["claude/project-thread-oix2k9"]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: 8.0.x }
+      - run: |
+          sw_vers; defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString
+          dotnet publish src/Hexabeat.Web -c Release -o publish | tail -1
+          cp -r publish/wwwroot /tmp/new; cp -r publish/wwwroot /tmp/old
+          git show origin/main:src/Hexabeat.Web/wwwroot/index.html > /tmp/old/index.html
+      - run: |
+          brew install switchaudio-osx ffmpeg >/dev/null 2>&1 || true
+          brew install --cask blackhole-2ch 2>&1 | tail -3
+          sudo killall coreaudiod; sleep 4
+          SwitchAudioSource -a; SwitchAudioSource -t output -s "BlackHole 2ch"; SwitchAudioSource -t system -s "BlackHole 2ch"
+      - run: |
+          (python3 -m http.server 8098 -d /tmp/new >/dev/null 2>&1 &); (python3 -m http.server 8099 -d /tmp/old >/dev/null 2>&1 &)
+          sudo safaridriver --enable; (safaridriver -p 4555 >/tmp/sd.log 2>&1 &); sleep 3
+          python3 .github/safari/drive.py old=http://localhost:8099/ old-noses=http://localhost:8099/ new=http://localhost:8098/ new-noses=http://localhost:8098/
