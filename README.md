@@ -21,7 +21,7 @@ Placing and editing work much as in Cloak and Adder's room editor:
   cell, ends it. The link button in the effect's popup starts it again. Dashed lines show the links, which follow when either end is moved.
 - **Graphs:** drag the points on an effect's graph, or use the numbers under it. A linked sound plays as you let go, to hear the change.
 - **Trash:** deletes the selected item, or with none selected clears every cell you tap or drag over.
-- **Cells:** the button above the trash enables and disables cells. Tap one to switch it, or drag to switch every cell you go over the same way as the first.
+- **Cells:** the button above the trash enables and disables cells. Tap one to switch it, or drag to switch every cell you go over the same way as the first. Disabled cells only show, as outlines, while it is in use.
 - **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 4 pick the tools,
   X the trash, E the tool that enables and disables cells. R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
 - **Step:** the button beside play/pause takes one step, playing its sounds, and waits. While playing it pauses first.

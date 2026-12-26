@@ -37,7 +37,7 @@
     </header>
 
     <div class="stage">
-        <svg id="board" viewBox="@HexShape.ViewBox(_world.Radius, _world.Rows)" class="@(_editor.Tool is CellTool ? "switching" : null)" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Hex grid"
+        <svg id="board" viewBox="@HexShape.ViewBox(_world.Radius, _world.Rows)" class="@(_editor.Tool is CellTool || _toolDrag is { Moved: true, Tool: CellTool } ? "switching" : null)" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Hex grid"
              @onpointerdown="BoardDown" @onpointermove="BoardMove" @onpointerup="() => BoardUp(false)" @onpointercancel="() => BoardUp(true)">
             @foreach (var cell in _world.Cells)
             {

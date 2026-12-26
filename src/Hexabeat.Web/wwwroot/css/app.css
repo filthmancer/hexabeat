@@ -75,9 +75,9 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .cursor { fill: none; stroke: #fff; stroke-width: .08; stroke-dasharray: .16 .12; pointer-events: none; }
 .drop { fill: rgba(255,255,255,.18); stroke: #fff; stroke-width: .08; pointer-events: none; }
 .floor { fill: var(--floor); }
-/* Disabled cells are faint outlines, clearer while the tool that switches them is held. What needs a signal to work is dimmed on them. */
-.off > .floor { fill: transparent; stroke: var(--line); stroke-width: .05; opacity: .4; }
-.switching .off > .floor { opacity: 1; }
+/* Disabled cells only show, as outlines, while the tool that switches them is in use. What needs a signal to work is dimmed on them. */
+.off > .floor { fill: transparent; stroke: var(--line); stroke-width: .05; }
+#board:not(.switching) .off > .floor { visibility: hidden; }
 .off :is(.engine-core, .engine-line, .sound-border) { opacity: .35; }
 .engine-core { fill: var(--accent); }
 .engine-line { fill: none; stroke: var(--accent); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
