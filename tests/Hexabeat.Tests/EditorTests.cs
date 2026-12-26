@@ -6,7 +6,7 @@ namespace Hexabeat.Tests;
 public class EditorTests
 {
     private static readonly Hex A = new(0, 0), B = new(1, 0), C = new(2, 0);
-    private static readonly Tool Sine = new SoundTool(Sound.Sine), Emitter = new EngineTool(EngineKind.Emitter);
+    private static readonly Tool Tone = new SoundTool(Sound.Tone), Emitter = new EngineTool(EngineKind.Emitter);
     private readonly World _world = new(3);
     private readonly Editor _editor;
 
@@ -22,22 +22,22 @@ public class EditorTests
     [Fact]
     public void A_tool_places_one_item_and_goes_back_to_selecting_with_it_selected()
     {
-        _editor.Pick(Sine);
+        _editor.Pick(Tone);
         Stroke(A, B, C);
         Assert.Equal(A, Assert.Single(_world.Sounds).Key);
         Assert.Null(_editor.Tool);
         Assert.Equal(new Selection(A, Layer.Sound), _editor.Selected);
 
         _editor.Pick(Emitter);
-        _editor.Drop(Sine, B);
+        _editor.Drop(Tone, B);
         Assert.Null(_editor.Tool);
     }
 
     [Fact]
     public void Using_a_tool_on_its_own_item_removes_it()
     {
-        _editor.Drop(Sine, A);
-        _editor.Pick(Sine);
+        _editor.Drop(Tone, A);
+        _editor.Pick(Tone);
         Stroke(A);
         Assert.Empty(_world.Sounds);
         Assert.Null(_editor.Tool);
@@ -58,7 +58,7 @@ public class EditorTests
     [Fact]
     public void With_no_tool_a_tap_selects_and_another_goes_on_to_the_next_item()
     {
-        _editor.Drop(Sine, A);
+        _editor.Drop(Tone, A);
         _editor.Drop(Emitter, A);
         Stroke(B);
         Assert.Null(_editor.Selected);
@@ -71,8 +71,8 @@ public class EditorTests
     [Fact]
     public void Dragging_the_selection_moves_only_it_and_never_onto_its_own_kind()
     {
-        _editor.SetBrush(new SoundTile(Sound.Sine, 7));
-        _editor.Drop(Sine, A);
+        _editor.SetBrush(new SoundTile(Sound.Tone, 7));
+        _editor.Drop(Tone, A);
         _editor.Drop(Emitter, C);
         _editor.Drop(Emitter, A);
         Stroke(A, B, C);
@@ -85,7 +85,7 @@ public class EditorTests
     [Fact]
     public void Dragging_a_direction_node_leaves_the_ones_it_passes_and_a_tap_on_it_selects_what_is_under()
     {
-        _editor.Drop(Sine, B);
+        _editor.Drop(Tone, B);
         _world.SetEngine(A, new EngineTile(EngineKind.Arrow, new Way[] { new(HexDir.E, 5), new(HexDir.SE, 2) }));
         Stroke(A);
         _editor.Press(B, HexDir.E);
@@ -103,8 +103,8 @@ public class EditorTests
     [Fact]
     public void Copying_takes_up_the_tool_with_the_same_settings()
     {
-        _editor.Drop(Sine, A);
-        _world.SetSound(A, new SoundTile(Sound.Sine, -5));
+        _editor.Drop(Tone, A);
+        _world.SetSound(A, new SoundTile(Sound.Tone, -5));
         _editor.CopySelected();
         Stroke(B);
         Assert.Equal(-5, _world.Sounds[B].Pitch);
@@ -113,7 +113,7 @@ public class EditorTests
     [Fact]
     public void The_trash_deletes_the_selection_or_else_clears_cells()
     {
-        _editor.Drop(Sine, A);
+        _editor.Drop(Tone, A);
         _editor.Drop(Emitter, A);
         _editor.Drop(Emitter, B);
         _editor.Pick(new TrashTool());
@@ -132,7 +132,7 @@ public class EditorTests
     [Fact]
     public void Picking_the_held_tool_puts_it_down()
     {
-        foreach (var tool in new[] { Sine, Emitter, new TrashTool() })
+        foreach (var tool in new[] { Tone, Emitter, new TrashTool() })
         {
             _editor.Pick(tool);
             Assert.Equal(tool, _editor.Tool);
@@ -144,7 +144,7 @@ public class EditorTests
     [Fact]
     public void A_pitch_drag_sets_the_pressed_sound_within_its_range()
     {
-        _editor.Pick(Sine);
+        _editor.Pick(Tone);
         _editor.Press(A);
         Assert.Equal(5, _editor.DragPitch(5)?.Pitch);
         Assert.Null(_editor.DragPitch(5));
@@ -152,10 +152,10 @@ public class EditorTests
         _editor.Release();
         Assert.Null(_editor.DragPitch(0));
         // What the tool places next is unchanged.
-        Assert.Equal(0, _editor.Brush(Sound.Sine).Pitch);
+        Assert.Equal(0, _editor.Brush(Sound.Tone).Pitch);
 
         // Pressing it with the tool removes it, so there is nothing to set.
-        _editor.Pick(Sine);
+        _editor.Pick(Tone);
         _editor.Press(A);
         Assert.Null(_editor.PressedSound);
     }
@@ -164,7 +164,7 @@ public class EditorTests
     public void A_pitch_drag_keeps_the_selection_where_there_is_an_engine_too()
     {
         _editor.Drop(Emitter, A);
-        _editor.Drop(Sine, A);
+        _editor.Drop(Tone, A);
         _editor.Press(A);
         _editor.DragPitch(-3);
         _editor.Release();

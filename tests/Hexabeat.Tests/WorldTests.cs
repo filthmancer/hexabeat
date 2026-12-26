@@ -80,7 +80,7 @@ public class WorldTests
     {
         var world = new World(3);
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter));
-        world.SetSound(new Hex(2, 0), new SoundTile(Sound.Sine));
+        world.SetSound(new Hex(2, 0), new SoundTile(Sound.Tone));
 
         var hits = Enumerable.Range(0, EngineTile.DefaultEvery + 3).Select(_ => world.Advance())
             .Where(f => f.Hits.Count > 0).Select(f => f.Step);
@@ -94,7 +94,7 @@ public class WorldTests
         var world = new World(3);
         var cell = new Hex(0, 0);
         world.SetEngine(cell, new EngineTile(EngineKind.Emitter));
-        world.SetSound(cell, new SoundTile(Sound.Sine));
+        world.SetSound(cell, new SoundTile(Sound.Tone));
         Assert.Equal(cell, Assert.Single(world.Advance().Hits).At);
 
         world.RemoveEngine(cell);
@@ -108,7 +108,7 @@ public class WorldTests
         var world = new World(3);
         world.SetEngine(new Hex(-1, 0), new EngineTile(EngineKind.Emitter));
         world.SetEngine(new Hex(1, 0), new EngineTile(EngineKind.Emitter, HexDir.W));
-        world.SetSound(new Hex(0, 0), new SoundTile(Sound.Sine));
+        world.SetSound(new Hex(0, 0), new SoundTile(Sound.Tone));
 
         world.Advance();
         var frame = world.Advance();
@@ -139,7 +139,7 @@ public class WorldTests
     [InlineData(12, 880, "A5")]
     public void Pitch_is_in_semitones(int pitch, double frequency, string note)
     {
-        var tile = new SoundTile(Sound.Sine, pitch);
+        var tile = new SoundTile(Sound.Tone, pitch);
         Assert.Equal(frequency, tile.Frequency, 2);
         Assert.Equal(note, tile.Note);
     }

@@ -51,7 +51,8 @@
                 osc.frequency.value = frequency;
                 // A short ramp at each end, so the note does not click.
                 gain.gain.setValueAtTime(0, at);
-                gain.gain.linearRampToValueAtTime(.3, at + .005);
+                // A saw is all overtones, so at the same level it is much the louder.
+                gain.gain.linearRampToValueAtTime(wave === "sawtooth" ? .12 : .3, at + .005);
                 gain.gain.exponentialRampToValueAtTime(.001, at + seconds);
                 osc.connect(gain).connect(to);
                 osc.start(at);
