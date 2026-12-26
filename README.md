@@ -42,7 +42,7 @@ The items:
   - **Sequential**: each signal takes the next direction in the numbered order, then round again. Weights are kept but not used. The order starts from 1 when the page
     loads, when the arrow is placed or moved, and when it is switched to sequential. Editing its directions or pausing leaves it where it was.
 - **Tone** (sound): a steady tone at 440 Hz. Its **Wave** is a sine, with a curved border, or a saw, with a jagged one. It has a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
-  and a **Length** of 1 to 32 beats (default 2), which is how long the note takes to die away. Like the emitters' beats, it is a whole number of the **Beat unit**. The border punches out when a signal lands on it.
+  and a **Length** of 1 to 32 beats (default 2), which is how long the note takes to die away. Like the emitters' beats, it is a whole number of the **Beat unit**. The border jiggles when a signal lands on it: a sine wobbles smoothly, a saw jumps about roughly.
 - **Effect**: changes the sounds linked to it, wherever they are. It is one of two kinds, and keeps its settings for both:
   - **ADSR**: how loud a note is over its life, in place of its own die-away. Attack, decay and release are times up to 2 seconds.
     Sustain is the level it holds until the sound's length is up, when the release starts.
@@ -84,7 +84,7 @@ dotnet test
   works steps out 100 ms ahead of the audio clock, so notes land exactly on time however late a timer fires.
 - `tests/Hexabeat.Tests`: tests for the core.
 
-To add a sound, add it to `Sound.All` in `Items.cs`. To add a wave, add it to `Wave`, give it a border in `HexShape.Border()` and its
+To add a sound, add it to `Sound.All` in `Items.cs`. To add a wave, add it to `Wave`, give it a border in `HexShape.Border()`, a jiggle in `jiggles` in `index.html` and its
 Web Audio name in `BeatView.Oscillator()`.
 To add an engine item, add it to `EngineKind`, give it an icon in `EngineIcon.razor` and its behaviour in `World.Advance()`.
 A new setting on a tile also needs adding to `GridSave`, with a default for grids saved before it.

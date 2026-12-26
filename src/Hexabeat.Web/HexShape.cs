@@ -54,7 +54,7 @@ public static class HexShape
     /// <summary>Teeth that climb outwards going clockwise, then drop straight back in.</summary>
     private static string SawBorder()
     {
-        const int teeth = 2;
+        const int teeth = 1;
         var points = Enumerable.Range(0, 6 * teeth).SelectMany(i => new[]
         {
             Along(i / (double)teeth, BorderSize - BorderSwing), Along((i + 1) / (double)teeth, BorderSize + BorderSwing),
@@ -65,7 +65,7 @@ public static class HexShape
     /// <summary>Even ripples with an outward one on each corner, which rounds it.</summary>
     private static string SineBorder()
     {
-        const int turns = 4;
+        const int turns = 2;
         // Curves from halfway to halfway between points that swing out and in, bending at each. That only gets
         // half as far out and in as the points do.
         var points = Enumerable.Range(0, 6 * turns).Select(i => Along(i / (double)turns, BorderSize + (i % 2 == 0 ? 2 : -2) * BorderSwing)).ToArray();

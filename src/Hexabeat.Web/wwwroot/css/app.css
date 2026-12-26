@@ -93,26 +93,18 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 /* A signal on a cell, fading over the step it is there. */
 .pulse { fill: var(--pulse); animation: pulse ease-out both; }
 @keyframes pulse { from { opacity: .75; } to { opacity: .12; } }
-/* A sound going off. */
+/* A sound going off. Faint enough for its border to be seen jiggling over it, unless motion is off and it does not. */
 .hit { fill: var(--sound); animation: hit .5s ease-out both; }
-@keyframes hit { from { opacity: .9; } to { opacity: 0; } }
-/* Its border punches out, dips back past its size and settles. */
-.punch { transform-origin: 0 0; animation: punch .32s ease-out; }
-@keyframes punch {
-    0% { transform: scale(1); }
-    22% { transform: scale(1.28); stroke-width: .12; animation-timing-function: ease-in-out; }
-    62% { transform: scale(.94); }
-    100% { transform: scale(1); }
-}
+@keyframes hit { from { opacity: var(--flash, .45); } to { opacity: 0; } }
 /* With motion off they show at one strength for as long as they last, then go. */
 .still :is(.pulse, .hit) { animation-timing-function: step-end; }
 .still .pulse { animation-name: pulse-still; }
-.still .punch { animation: none; }
+.still .hit { --flash: .9; }
 @keyframes pulse-still { from, to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) {
     .pulse, .hit { animation-timing-function: step-end; }
     .pulse { animation-name: pulse-still; }
-    .punch { animation: none; }
+    .hit { --flash: .9; }
 }
 
 /* The footer: boxes 40px tall on the bottom edge, each group of tools with its name above. */
