@@ -1,0 +1,48 @@
+using Hexabeat.Core;
+using Xunit;
+
+namespace Hexabeat.Tests;
+
+public class GridSaveTests
+{
+    private readonly World _world = new(3);
+
+    [Fact]
+    public void A_saved_grid_reads_back_the_same()
+    {
+        _world.SetEngine(new(0, 0), new EngineTile(EngineKind.Emitter, HexDir.NW, Every: 6, Offset: 3, Life: 40));
+        _world.SetEngine(new(-1, 2), new EngineTile(EngineKind.Arrow, new[] { new Way(HexDir.W, 5), new Way(HexDir.SE) }));
+        _world.SetSound(new(0, 0), new SoundTile(Sound.Sine, -7));
+
+        var back = new World(3);
+        GridSave.Read(back, GridSave.Write(_world));
+
+        Assert.Equal(2, back.Engines.Count);
+        foreach (var (cell, tile) in _world.Engines)
+        {
+            Assert.Equal(tile.Ways, back.Engines[cell].Ways);
+            Assert.Equal(tile, back.Engines[cell] with { Ways = tile.Ways });
+        }
+        Assert.Equal(_world.Sounds, back.Sounds);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("[1]")]
+    [InlineData("""{"Engines":[null,{"Q":0,"R":0,"Kind":"Gone","Ways":[{"Dir":"E"}]},{"Q":0,"R":0,"Kind":"Arrow","Ways":[{"Dir":"9"}]}],"Sounds":[{"Q":0,"R":0,"Sound":"gone"},{"Q":9,"R":0,"Sound":"sine"}]}""")]
+    public void What_cannot_be_read_is_left_out(string json)
+    {
+        GridSave.Read(_world, json);
+        Assert.Empty(_world.Engines);
+        Assert.Empty(_world.Sounds);
+    }
+
+    [Fact]
+    public void Settings_out_of_range_are_brought_within_it()
+    {
+        GridSave.Read(_world, """{"Engines":[{"Q":0,"R":0,"Kind":"Emitter","Ways":[{"Dir":"E","Weight":0}],"Every":0,"Offset":5,"Life":999}]}""");
+        var tile = _world.Engines[new(0, 0)];
+        Assert.Equal((1, 0, EngineTile.MaxLife, 1), (tile.Every, tile.Offset, tile.Life, tile.TotalWeight));
+    }
+}

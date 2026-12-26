@@ -211,7 +211,7 @@
         public Hex? Over { get; init; }
     }
 
-    private const string SettingsKey = "hexabeat.settings";
+    private const string SettingsKey = "hexabeat.settings", GridKey = "hexabeat.grid";
     private static readonly string CellPoints = HexShape.Points(.95);
     private static readonly string BorderPoints = HexShape.Points(.82);
     private static readonly string MiddlePoints = HexShape.Points(.66);
@@ -238,6 +238,8 @@
     private Frame _shown = new(-1, Array.Empty<Pulse>(), Array.Empty<Hit>());
     private HashSet<Hex> _pulsing = new();
     private double _nextStepAt;
+    /// <summary>The <see cref="World.Version"/> that is in storage.</summary>
+    private int _savedVersion;
     private bool _playing = true;
     private bool _menuOpen, _helpOpen, _toolsHidden, _pressing, _skipRender;
     private ToolDrag? _toolDrag;
@@ -387,6 +389,24 @@
         }
         catch (Exception e) when (e is JSException or JsonException) { }
         _js.InvokeVoid("hexabeat.volume", _settings.Volume / 100.0);
+    }
+
+    /// <summary>Saves the grid if it has changed since it was last saved or loaded.</summary>
+    private void SaveGrid()
+    {
+        if (_world.Version == _savedVersion) return;
+        _savedVersion = _world.Version;
+        try { _js.InvokeVoid("localStorage.setItem", GridKey, GridSave.Write(_world)); } catch (JSException) { }
+    }
+
+    private void LoadGrid()
+    {
+        try
+        {
+            if (_js.Invoke<string?>("localStorage.getItem", GridKey) is { } json) GridSave.Read(_world, json);
+        }
+        catch (JSException) { }
+        _savedVersion = _world.Version;
     }
 
     // ---------- Tools ----------
@@ -577,6 +597,7 @@
         _js = (IJSInProcessRuntime)JS;
         _editor = new(_world);
         LoadSettings();
+        LoadGrid();
         _self = DotNetObjectReference.Create(this);
         _js.InvokeVoid("hexabeatUi.onKey", _self);
         _ = RunClock();
@@ -591,6 +612,8 @@
 
     protected override void OnAfterRender(bool firstRender)
     {
+        // Every change to the grid is followed by a render, so this catches them all.
+        SaveGrid();
         // It stays put while its item is dragged, and catches up when that is let go.
         if (_editor.Moving) return;
         object? what = ShowsSelected is { } sel ? (sel, _editor.SettingsOpen, WaysOf(sel)) : ShowsBrush ? _editor.Tool : null;

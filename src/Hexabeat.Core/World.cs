@@ -46,22 +46,35 @@ public sealed class World
     public IReadOnlyDictionary<Hex, EngineTile> Engines => _engines;
     public IReadOnlyDictionary<Hex, SoundTile> Sounds => _sounds;
 
+    /// <summary>Goes up whenever what is on the grid changes, so a caller can tell when to save it.</summary>
+    public int Version { get; private set; }
+
     public bool Contains(Hex cell) => cell.Ring <= Radius;
 
     /// <summary>Puts an engine item on a cell, in place of any there already.</summary>
     public void SetEngine(Hex cell, EngineTile tile)
     {
-        if (Contains(cell)) _engines[cell] = tile;
+        if (!Contains(cell)) return;
+        _engines[cell] = tile;
+        Version++;
     }
 
     /// <summary>Puts a sound on a cell, in place of any there already.</summary>
     public void SetSound(Hex cell, SoundTile tile)
     {
-        if (Contains(cell)) _sounds[cell] = tile;
+        if (!Contains(cell)) return;
+        _sounds[cell] = tile;
+        Version++;
     }
 
-    public bool RemoveEngine(Hex cell) => _engines.Remove(cell);
-    public bool RemoveSound(Hex cell) => _sounds.Remove(cell);
+    public bool RemoveEngine(Hex cell) => Removed(_engines.Remove(cell));
+    public bool RemoveSound(Hex cell) => Removed(_sounds.Remove(cell));
+
+    private bool Removed(bool any)
+    {
+        if (any) Version++;
+        return any;
+    }
 
     /// <summary>
     /// One step: pulses at the end of their life go, the others move a cell, or back the way it came if that would take it off the grid, and emitters

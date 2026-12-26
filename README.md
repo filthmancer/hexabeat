@@ -17,6 +17,7 @@ Placing and editing work as in Cloak and Adder's room editor:
 - **Trash:** deletes the selected item, or with none selected clears every cell you tap or drag over.
 - **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 3 pick the tools,
   X the trash. R turns, C copies, Delete deletes, Space plays and pauses. Esc closes a popup, then puts down the tool or selection.
+- **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
 - **i** shows how to play. **⋯** has the global settings (tempo, volume, motion), which are saved on the device.
 
 The UI follows Cloak and Adder's
@@ -52,12 +53,14 @@ dotnet test
 
 - `src/Hexabeat.Core`: the grid, items and signals, with no notion of real time or the browser.
   `World.Advance()` works out one step. `Editor` is placing, painting, selecting and moving items.
+  `GridSave` turns the grid into JSON and back.
 - `src/Hexabeat.Web`: the Blazor WebAssembly app. `BeatView.razor` draws the board, tools and popups and runs the clock. It
   works steps out 100 ms ahead of the audio clock, so notes land exactly on time however late a timer fires.
 - `tests/Hexabeat.Tests`: tests for the core.
 
 To add a sound, add it to `Sound.All` in `Items.cs` and give it a `.sound-<id>` colour and pattern in `app.css`.
 To add an engine item, add it to `EngineKind`, give it an icon in `EngineIcon.razor` and its behaviour in `World.Advance()`.
+A new setting on a tile also needs adding to `GridSave`, with a default for grids saved before it.
 
 ## Workflows
 
