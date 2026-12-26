@@ -25,6 +25,8 @@ for name,url in [a.split('=',1) for a in sys.argv[1:]]:
         c('POST',S+'/actions',{"actions":[{"type":"pointer","id":"m","parameters":{"pointerType":"mouse"},"actions":[{"type":"pointerMove","duration":0,"x":10,"y":300},{"type":"pointerDown","button":0},{"type":"pause","duration":80},{"type":"pointerUp","button":0}]}]})
         time.sleep(1.5)
         Q="return [hexabeat.now(),window.actx?.state,actx?.sampleRate,actx?.outputLatency,navigator.audioSession?.type,window.el&&[el.paused,el.currentTime,el.muted,el.volume],log]"
-        print(js(Q)); print(level(5)); print(js(Q))
+        print(js(Q)); print(level(5))
+        for rate in ('44100','96000','48000'):
+            print(subprocess.run(['/tmp/rate',rate],capture_output=True,text=True).stdout.strip()); time.sleep(2); print(level(4),js(Q)[:4])
     except Exception as e: print('ERR',repr(e))
     finally: c('DELETE',S)
