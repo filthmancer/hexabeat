@@ -77,32 +77,46 @@ public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Ev
     }
 }
 
-/// <summary>The shape of a sound's wave, which is also the shape of its border.</summary>
+/// <summary>The shape of a tone's wave, which is also the shape of its border.</summary>
 public enum Wave { Sine, Saw }
 
+/// <summary>What a drum sounds like. Each has its own border.</summary>
+public enum Drum { Bass, Clap, Snare, Noise }
+
 /// <summary>A sound item.</summary>
-/// <param name="Frequency">Pitch in Hz, before a tile's own pitch setting.</param>
-public sealed record Sound(string Id, string Name, double Frequency)
+public sealed record Sound(string Id, string Name)
 {
-    public static readonly Sound Tone = new("tone", "Tone", 440);
+    public static readonly Sound Tone = new("tone", "Tone");
+    public static readonly Sound Drum = new("drum", "Drum");
 
     /// <summary>Every sound, in the order the Sounds panel lists them.</summary>
-    public static readonly Sound[] All = { Tone };
+    public static readonly Sound[] All = { Tone, Drum };
 }
 
 /// <summary>A sound on a cell.</summary>
 /// <param name="Pitch">Semitones up or down from the sound's own pitch.</param>
 /// <param name="Length">Beats the note takes to die away.</param>
-public sealed record SoundTile(Sound Sound, int Pitch = 0, int Length = SoundTile.DefaultLength, Wave Wave = Wave.Sine)
+/// <param name="Wave">Only means anything on a tone.</param>
+/// <param name="Drum">Only means anything on a drum.</param>
+public sealed record SoundTile(Sound Sound, int Pitch = 0, int Length = SoundTile.DefaultLength, Wave Wave = Wave.Sine, Drum Drum = Drum.Bass)
 {
     public const int DefaultLength = 2, MaxLength = 32;
     public const int MinPitch = -12, MaxPitch = 12;
 
     private static readonly string[] Notes = { "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B" };
 
-    public double Frequency => Sound.Frequency * Math.Pow(2, Pitch / 12.0);
+    /// <summary>In Hz, before <see cref="Pitch"/>. For drums of noise, it is the middle of the band they are heard in.</summary>
+    private double BaseFrequency => Sound == Sound.Tone ? 440 : Drum switch
+    {
+        Drum.Bass => 50,
+        Drum.Clap => 1100,
+        Drum.Snare => 185,
+        _ => 3000,
+    };
 
-    /// <summary>The nearest note, such as A4 for 440 Hz.</summary>
+    public double Frequency => BaseFrequency * Math.Pow(2, Pitch / 12.0);
+
+    /// <summary>The nearest note, such as A4 for 440 Hz. A drum is not heard as one.</summary>
     public string Note
     {
         get

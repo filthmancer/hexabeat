@@ -13,7 +13,7 @@ public static class GridSave
     private sealed record Engine(int Q, int R, string? Kind, List<Facing?>? Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife, bool Sequential = false, int Rest = 0);
     private sealed record Facing(string? Dir, int Weight = 1);
     /// <param name="Length">Only in older saves, which have no <paramref name="Beats"/>: the length in sixteenth notes.</param>
-    private sealed record Note(int Q, int R, string? Sound, int Pitch = 0, int? Beats = null, string? Wave = null,
+    private sealed record Note(int Q, int R, string? Sound, int Pitch = 0, int? Beats = null, string? Wave = null, string? Drum = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Length = null);
     private sealed record Effect(int Q, int R, string? Kind, Envelope? Envelope, FilterSave? Filter, List<Cell?>? Links, List<Cell?>? Sweeps = null);
     private sealed record FilterSave(string? Type, int Cutoff, int Resonance, int Sweep = Filter.DefaultSweep);
@@ -25,7 +25,7 @@ public static class GridSave
     public static string Write(World world) => JsonSerializer.Serialize(new Grid(
         world.Engines.Select(e => (Engine?)new Engine(e.Key.Q, e.Key.R, e.Value.Kind.ToString(),
             e.Value.Ways.Select(w => (Facing?)new Facing(w.Dir.ToString(), w.Weight)).ToList(), e.Value.Every, e.Value.Offset, e.Value.Life, e.Value.Sequential, e.Value.Rest)).ToList(),
-        world.Sounds.Select(s => (Note?)new Note(s.Key.Q, s.Key.R, s.Value.Sound.Id, s.Value.Pitch, s.Value.Length, s.Value.Wave.ToString())).ToList(),
+        world.Sounds.Select(s => (Note?)new Note(s.Key.Q, s.Key.R, s.Value.Sound.Id, s.Value.Pitch, s.Value.Length, s.Value.Wave.ToString(), s.Value.Drum.ToString())).ToList(),
         world.Effects.Select(e => (Effect?)new Effect(e.Key.Q, e.Key.R, e.Value.Kind.ToString(), e.Value.Envelope,
             new(e.Value.Filter.Type.ToString(), e.Value.Filter.Cutoff, e.Value.Filter.Resonance, e.Value.Filter.Sweep),
             world.Links.Where(l => l.Effect == e.Key).Select(l => (Cell?)new Cell(l.Sound.Q, l.Sound.R)).ToList(),
@@ -66,7 +66,7 @@ public static class GridSave
             if (s is null || Sound.All.FirstOrDefault(x => x.Id == (s.Sound == OldToneId ? Sound.Tone.Id : s.Sound)) is not { } sound) continue;
             world.SetSound(new(s.Q, s.R), new SoundTile(sound,
                 Math.Clamp(s.Pitch, SoundTile.MinPitch, SoundTile.MaxPitch), Math.Clamp(s.Beats ?? InBeats(s.Length, beatUnit), 1, SoundTile.MaxLength),
-                Known(s.Wave, out Wave wave) ? wave : Wave.Sine));
+                Known(s.Wave, out Wave wave) ? wave : Wave.Sine, Known(s.Drum, out Drum drum) ? drum : Drum.Bass));
         }
         // After the sounds, which they link to.
         foreach (var e in grid?.Effects ?? new())

@@ -49,6 +49,24 @@ public static class HexShape
         _ => SineBorder(),
     };
 
+    /// <summary>A drum's border. None has a tone's ripples or teeth, and app.css draws the bass drum's thicker.</summary>
+    public static string Border(Drum drum) => drum switch
+    {
+        // Plain, with points along its sides for the jiggle to bend it at.
+        Drum.Bass => Line(Enumerable.Range(0, 24).Select(i => Along(i / 4.0, BorderSize))) + "Z",
+        // Two lines a side, one inside the other, like hands about to meet.
+        Drum.Clap => string.Concat(Enumerable.Range(0, 6).SelectMany(side => new[] { BorderSize + .08, BorderSize - .12 }
+            .Select(size => Line(new[] { .17, .5, .83 }.Select(part => Along(side + part, size)))))),
+        // A tight zigzag, like the wires under a snare.
+        Drum.Snare => Line(Enumerable.Range(0, 48).Select(i => Along(i / 8.0, BorderSize + (i % 2 == 0 ? .08 : -.08)))) + "Z",
+        // Short strokes across the border, of no particular length.
+        _ => string.Concat(Enumerable.Range(0, 30).Select(i =>
+        {
+            double reach = .05 + .11 * (i * 7 % 10) / 9;
+            return Line(new[] { Along(i / 5.0, BorderSize - reach), Along(i / 5.0, BorderSize + reach) });
+        })),
+    };
+
     private const double BorderSize = .8, BorderSwing = .09;
 
     /// <summary>Teeth that climb outwards going clockwise, then drop straight back in.</summary>
@@ -59,7 +77,7 @@ public static class HexShape
         {
             Along(i / (double)teeth, BorderSize - BorderSwing), Along((i + 1) / (double)teeth, BorderSize + BorderSwing),
         });
-        return "M" + string.Join('L', points.Select(Point)) + "Z";
+        return Line(points) + "Z";
     }
 
     /// <summary>Even ripples with an outward one on each corner, which rounds it.</summary>
@@ -80,6 +98,8 @@ public static class HexShape
         double part = sides - side, from = Math.PI / 3 * side - Math.PI / 2, to = from + Math.PI / 3;
         return (size * (Math.Cos(from) * (1 - part) + Math.Cos(to) * part), size * (Math.Sin(from) * (1 - part) + Math.Sin(to) * part));
     }
+
+    private static string Line(IEnumerable<(double X, double Y)> points) => "M" + string.Join('L', points.Select(Point));
 
     private static string Point((double X, double Y) p) => FormattableString.Invariant($"{p.X:0.####},{p.Y:0.####}");
 

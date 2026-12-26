@@ -54,14 +54,90 @@
             };
             // Touches on the board make no clicks, so the lift of the finger counts too.
             for (const type of ["click", "pointerup", "touchend", "keydown"]) document.addEventListener(type, wake, true);
-            /** effects: { points } for an envelope of [seconds, level] pairs, or { type, hertz, q, sweeps } for a filter,
-                each sweep the [seconds, cents] pairs its cutoff is moved by. All apply, one after the other. */
-            const play = (wave, frequency, seconds, at, effects, to = out) => {
-                const osc = ctx.createOscillator(), gain = ctx.createGain();
+            // White noise to cut drums from. Made once, and started at a different place each time.
+            let hiss;
+            const noise = () => {
+                if (!hiss) {
+                    hiss = ctx.createBuffer(1, 2 * ctx.sampleRate, ctx.sampleRate);
+                    const samples = hiss.getChannelData(0);
+                    for (let i = 0; i < samples.length; i++) samples[i] = 2 * Math.random() - 1;
+                }
+                const source = ctx.createBufferSource();
+                source.buffer = hiss;
+                source.loop = true;
+                return source;
+            };
+            const filtered = (source, type, hertz, q) => {
+                const filter = ctx.createBiquadFilter();
+                filter.type = type;
+                filter.frequency.value = hertz;
+                filter.Q.value = q;
+                return source.connect(filter);
+            };
+            const tone = wave => (frequency, at, to) => {
+                const osc = ctx.createOscillator();
                 osc.type = wave;
                 osc.frequency.value = frequency;
-                // A saw is all overtones, so at the same level it is much the louder.
-                const peak = wave === "sawtooth" ? .12 : .3;
+                osc.connect(to);
+                return [osc];
+            };
+            // Each voice connects what it is made of and returns its sources, for play to start and stop. Dying away is
+            // left to play, so a drum's length, or an envelope in its place, works as it does for a tone. peak evens out how loud they are,
+            // and hold keeps it up for the seconds before it starts to die away.
+            const voices = {
+                sine: { peak: .3, attack: .005, make: tone("sine") },
+                // All overtones, so at the same level it is much the louder.
+                sawtooth: { peak: .12, attack: .005, make: tone("sawtooth") },
+                // A sine that drops fast onto its pitch, which is the thump.
+                bass: {
+                    peak: .8, attack: .002, make: (frequency, at, to) => {
+                        const [osc] = tone("sine")(frequency, at, to);
+                        osc.frequency.setValueAtTime(frequency * 7, at);
+                        osc.frequency.exponentialRampToValueAtTime(frequency * 1.8, at + .03);
+                        osc.frequency.exponentialRampToValueAtTime(frequency, at + .12);
+                        return [osc];
+                    },
+                },
+                // Three quick bursts, then the one that rings on.
+                clap: {
+                    peak: 1.8, attack: .001, hold: .033, make: (frequency, at, to) => {
+                        const source = noise(), bursts = ctx.createGain();
+                        for (const t of [0, .011, .022]) {
+                            bursts.gain.setValueAtTime(1, at + t);
+                            bursts.gain.exponentialRampToValueAtTime(.1, at + t + .0105);
+                        }
+                        bursts.gain.setValueAtTime(1, at + .033);
+                        filtered(source, "bandpass", frequency, 1.4).connect(bursts).connect(to);
+                        return [source];
+                    },
+                },
+                // A short knock from the skin, and the rattle of the wires.
+                snare: {
+                    peak: .35, attack: .001, make: (frequency, at, to) => {
+                        const source = noise(), skin = ctx.createOscillator(), knock = ctx.createGain();
+                        filtered(source, "highpass", frequency * 8, .7).connect(to);
+                        skin.type = "triangle";
+                        skin.frequency.setValueAtTime(frequency * 1.8, at);
+                        skin.frequency.exponentialRampToValueAtTime(frequency, at + .03);
+                        knock.gain.setValueAtTime(1.6, at);
+                        knock.gain.exponentialRampToValueAtTime(.001, at + .16);
+                        skin.connect(knock).connect(to);
+                        return [source, skin];
+                    },
+                },
+                // Wide enough to be plain noise, with a middle for its pitch to move.
+                noise: {
+                    peak: .7, attack: .001, make: (frequency, at, to) => {
+                        const source = noise();
+                        filtered(source, "bandpass", frequency, .5).connect(to);
+                        return [source];
+                    },
+                },
+            };
+            /** effects: { points } for an envelope of [seconds, level] pairs, or { type, hertz, q, sweeps } for a filter,
+                each sweep the [seconds, cents] pairs its cutoff is moved by. All apply, one after the other. */
+            const play = (voice, frequency, seconds, at, effects, to = out) => {
+                const { peak, attack, hold = 0, make } = voices[voice], gain = ctx.createGain();
                 const envelopes = effects.filter(e => e.points);
                 if (envelopes.length) {
                     gain.gain.value = peak;
@@ -70,10 +146,11 @@
                 } else {
                     // A short ramp at each end, so the note does not click.
                     gain.gain.setValueAtTime(0, at);
-                    gain.gain.linearRampToValueAtTime(peak, at + .005);
+                    gain.gain.linearRampToValueAtTime(peak, at + attack);
+                    if (hold) gain.gain.setValueAtTime(peak, at + Math.min(hold, seconds / 2));
                     gain.gain.exponentialRampToValueAtTime(.001, at + seconds);
                 }
-                let last = osc.connect(gain);
+                let last = gain;
                 for (const effect of effects) {
                     let node;
                     if (effect.points) {
@@ -98,19 +175,22 @@
                     last = last.connect(node);
                 }
                 last.connect(to);
-                osc.start(at);
-                osc.stop(at + seconds);
+                for (const source of make(frequency, at, gain)) {
+                    if (source.buffer) source.start(at, Math.random() * source.buffer.duration);
+                    else source.start(at);
+                    source.stop(at + seconds);
+                }
             };
             return {
                 /** Seconds on the audio clock, or -1 while it is not running. */
                 now: () => ctx && ctx.state === "running" ? ctx.currentTime : -1,
                 play,
                 /** Plays a note now, cutting off the last one played this way, or long ones would pile up as a setting is changed. */
-                preview: (wave, frequency, seconds, effects) => {
+                preview: (voice, frequency, seconds, effects) => {
                     previewed?.gain.setTargetAtTime(0, ctx.currentTime, .01);
                     previewed = ctx.createGain();
                     previewed.connect(out);
-                    play(wave, frequency, seconds, ctx.currentTime, effects, previewed);
+                    play(voice, frequency, seconds, ctx.currentTime, effects, previewed);
                 },
                 /** 0 to 1. */
                 volume: v => {
@@ -166,15 +246,23 @@
 
             // The jiggle of a sound's border as it goes off. Each point of it moves by itself, so the shape bends
             // rather than grows: a sine wobbles like jelly, and a saw is broken up into rough edges that jump about.
+            // Of the drums, a bass gives like a skin, a clap's lines beat together, a snare rattles and noise scatters.
             const jiggling = new Map(), calm = matchMedia("(prefers-reduced-motion: reduce)");
             const attack = .04;
+            /** Moves each point of a path out from the middle, by a part of how far out it is, and along round it. */
+            const bend = (d, by) => {
+                let i = 0;
+                return d.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => {
+                    const [out, along = 0] = by(Math.atan2(y, x), i++, Math.hypot(x, y));
+                    return (x * (1 + out) - y * along).toFixed(3) + "," + (y * (1 + out) + x * along).toFixed(3);
+                });
+            };
             const jiggles = {
                 Sine: {
                     seconds: .75,
-                    shape: (d, level, now, me) => d.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => {
-                        const a = Math.atan2(y, x), t = now * 2 * Math.PI;
-                        const by = 1 + level * (.2 * Math.sin(2 * a + me.turn + 2.6 * t) + .13 * Math.sin(3 * a - me.turn - 3.7 * t));
-                        return (x * by).toFixed(3) + "," + (y * by).toFixed(3);
+                    shape: (d, level, now, me) => bend(d, a => {
+                        const t = now * 2 * Math.PI;
+                        return [level * (.2 * Math.sin(2 * a + me.turn + 2.6 * t) + .13 * Math.sin(3 * a - me.turn - 3.7 * t))];
                     }),
                 },
                 Saw: {
@@ -196,16 +284,40 @@
                         }).join("L") + "Z";
                     },
                 },
+                Bass: {
+                    seconds: .5,
+                    shape: (d, level, now, me) => bend(d, a => [level * .3 * Math.cos(2 * a + me.turn) * Math.cos((now - me.start) * 2 * Math.PI * 4)]),
+                },
+                Clap: {
+                    seconds: .4,
+                    // The outer line of each side in and the inner one out, and back.
+                    shape: (d, level, now, me) => bend(d, (a, i, far) => [(far > .72 ? -1 : 1) * level * .22 * Math.cos((now - me.start) * 2 * Math.PI * 9)]),
+                },
+                Snare: {
+                    seconds: .4,
+                    shape: (d, level, now, me) => bend(d, (a, i) => [level * .16 * (i % 2 ? 1 : -1) * Math.sin((now - me.start) * 2 * Math.PI * 14 + i * 1.7)]),
+                },
+                Noise: {
+                    seconds: .4,
+                    shape: (d, level, now, me) => {
+                        // A new scatter every so often, each stroke of two points moving as one.
+                        if (!(now < me.jumpAt)) {
+                            me.jumpAt = now + .04;
+                            me.jumps = Array.from({ length: d.split("M").length }, () => [.4 * (Math.random() - .5), .24 * (Math.random() - .5)]);
+                        }
+                        return bend(d, (a, i) => me.jumps[i >> 1].map(v => v * level));
+                    },
+                },
             };
             const levelOf = (me, now) => {
-                const t = now - me.start, { seconds } = jiggles[me.path.dataset.wave];
+                const t = now - me.start, { seconds } = jiggles[me.path.dataset.look];
                 return t < attack ? me.from + (1 - me.from) * Math.max(0, t) / attack : Math.max(0, 1 - (t - attack) / seconds) ** 2;
             };
             const drawJiggles = () => {
                 const now = performance.now() / 1000;
                 for (const [cell, me] of jiggling) {
-                    const { wave, border } = me.path.dataset, level = levelOf(me, now);
-                    if (level > 0 || now - me.start < attack) me.path.setAttribute("d", jiggles[wave].shape(border, level, now, me));
+                    const { look, border } = me.path.dataset, level = levelOf(me, now);
+                    if (level > 0 || now - me.start < attack) me.path.setAttribute("d", jiggles[look].shape(border, level, now, me));
                     else {
                         me.path.setAttribute("d", border);
                         jiggling.delete(cell);
