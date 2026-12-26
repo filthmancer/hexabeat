@@ -24,7 +24,7 @@
                     <ul>
                         <li>Emitters send signals across the grid, turning back at its sides until their life runs out. Arrows send them another way. A signal landing on a sound plays it.</li>
                         <li>Tap a tool, then a cell, or drag it there. Drag to paint sounds, or from a new emitter or arrow to aim it. Tap an item with its own tool to remove it.</li>
-                        <li>Put the tool down to select. Tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions.</li>
+                        <li>Tap the tool again to put it down, then select. Tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions.</li>
                         <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
                         <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 3 are the tools, X the trash, R turns, C copies, Delete deletes, Space plays, Esc backs out.</li>
                     </ul>
@@ -127,17 +127,25 @@
         }
         else if (ShowsBrush)
         {
-            <div class="pop open" id="settings" role="dialog" aria-label="Settings for new items">
-                <div class="pop-body" @key="_editor.Tool">
-                    @if (_editor.Tool is EngineTool e)
-                    {
-                        @EngineFields(_editor.Brush(e.Kind), _editor.SetBrush)
-                    }
-                    else if (_editor.Tool is SoundTool s)
-                    {
-                        @SoundFields(_editor.Brush(s.Sound), _editor.SetBrush)
-                    }
+            <div class="pop entity @(_editor.BrushOpen ? "open" : null)" id="settings" role="dialog" aria-label="Settings for new items">
+                @* It covers part of the grid, so it folds down to its name. *@
+                <div class="pop-head pop-fold">
+                    <span class="pop-name">New @BrushName</span>
+                    <button type="button" class="sq pop-more" @onclick="() => _editor.BrushOpen = !_editor.BrushOpen" aria-label="Settings" title="Settings" aria-expanded="@Bool(_editor.BrushOpen)"><Icon Name="down" /></button>
                 </div>
+                @if (_editor.BrushOpen)
+                {
+                    <div class="pop-body" @key="_editor.Tool">
+                        @if (_editor.Tool is EngineTool e)
+                        {
+                            @EngineFields(_editor.Brush(e.Kind), _editor.SetBrush)
+                        }
+                        else if (_editor.Tool is SoundTool s)
+                        {
+                            @SoundFields(_editor.Brush(s.Sound), _editor.SetBrush)
+                        }
+                    </div>
+                }
             </div>
         }
 
@@ -253,7 +261,8 @@
     private bool ToolsShown => !_toolsHidden || _editor.Tool is not null;
     /// <summary>The selection, when its popup shows: not under a held tool, whose own settings show instead.</summary>
     private Selection? ShowsSelected => _editor.Tool is null ? _editor.Selected : null;
-    private bool ShowsBrush => _editor is { BrushOpen: true, Tool: EngineTool or SoundTool };
+    private bool ShowsBrush => _editor.Tool is EngineTool or SoundTool;
+    private string BrushName => (_editor.Tool switch { EngineTool e => e.Kind.ToString(), SoundTool s => s.Sound.Name, _ => "" }).ToLowerInvariant();
 
     private static string Bool(bool b) => b ? "true" : "false";
     private static string Invariant(double d) => FormattableString.Invariant($"{d:0.###}");
@@ -616,7 +625,7 @@
         SaveGrid();
         // It stays put while its item is dragged, and catches up when that is let go.
         if (_editor.Moving) return;
-        object? what = ShowsSelected is { } sel ? (sel, _editor.SettingsOpen, WaysOf(sel)) : ShowsBrush ? _editor.Tool : null;
+        object? what = ShowsSelected is { } sel ? (sel, _editor.SettingsOpen, WaysOf(sel)) : ShowsBrush ? (_editor.Tool, _editor.BrushOpen) : null;
         if (Equals(what, _placedFor)) return;
         _placedFor = what;
         if (ShowsSelected is { At: var at }) _js.InvokeVoid("hexabeatUi.placeByCell", HexShape.X(at), HexShape.Y(at), _editor.Directed is not null);

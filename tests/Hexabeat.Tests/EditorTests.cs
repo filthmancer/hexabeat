@@ -109,4 +109,16 @@ public class EditorTests
         Assert.Empty(_world.Engines);
         Assert.Empty(_world.Sounds);
     }
+
+    [Fact]
+    public void Picking_the_held_tool_puts_it_down()
+    {
+        foreach (var tool in new[] { Sine, Emitter, new TrashTool() })
+        {
+            _editor.Pick(tool);
+            Assert.Equal(tool, _editor.Tool);
+            _editor.Pick(tool);
+            Assert.Null(_editor.Tool);
+        }
+    }
 }

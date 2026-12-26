@@ -8,7 +8,7 @@ Placing and editing work as in Cloak and Adder's room editor:
 
 - **Place:** tap a tool at the bottom, then a cell, or drag the tool onto a cell. Tapping a cell that already has that item
   removes it. Drag to paint more sounds, or to go on removing them. Drag from a newly placed emitter or arrow to aim it.
-- **Tool settings:** a held tool's popup sets what new items get. Tap the tool again to hide or show it. The **X** puts the tool down.
+- **Tool settings:** a held tool's popup sets what new items get. Its arrow folds it away. Tap the tool again, or the **X**, to put it down.
 - **Select:** with no tool held, tap an item. Tap again for the other item on the same cell. Drag a selected item to move it.
 - **Item settings:** a selected item's popup has buttons for its settings, copy (paint more like it) and delete. Engine items also have
   one that turns them a sixth clockwise.

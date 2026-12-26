@@ -121,6 +121,8 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .pop-head { position: sticky; top: 0; z-index: 1; background: var(--panel); }
 .pop-name { display: block; padding: 2px 4px; font: 11px/1.2 var(--mono); color: var(--text-dim); }
 .pop-btns { display: flex; }
+.pop-fold { display: flex; align-items: center; justify-content: space-between; }
+.pop-fold .sq { width: 32px; height: 32px; }
 .pop-btns .sq { width: 32px; height: 32px; }
 .pop-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .pop-body { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
