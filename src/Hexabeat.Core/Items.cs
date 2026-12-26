@@ -71,21 +71,23 @@ public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Ev
     }
 }
 
-/// <summary>A sound item. How it looks on the board is the <c>.sound-{Id}</c> rule in app.css.</summary>
-/// <param name="Wave">A Web Audio oscillator type: sine, triangle, square or sawtooth.</param>
+/// <summary>The shape of a sound's wave, which is also the shape of its border.</summary>
+public enum Wave { Sine, Saw }
+
+/// <summary>A sound item.</summary>
 /// <param name="Frequency">Pitch in Hz, before a tile's own pitch setting.</param>
-public sealed record Sound(string Id, string Name, string Wave, double Frequency)
+public sealed record Sound(string Id, string Name, double Frequency)
 {
-    public static readonly Sound Sine = new("sine", "Sine", "sine", 440);
+    public static readonly Sound Tone = new("tone", "Tone", 440);
 
     /// <summary>Every sound, in the order the Sounds panel lists them.</summary>
-    public static readonly Sound[] All = { Sine };
+    public static readonly Sound[] All = { Tone };
 }
 
 /// <summary>A sound on a cell.</summary>
 /// <param name="Pitch">Semitones up or down from the sound's own pitch.</param>
 /// <param name="Length">How long the note takes to die away, in parts of a beat, <see cref="LengthsPerBeat"/> to each.</param>
-public sealed record SoundTile(Sound Sound, int Pitch = 0, int Length = SoundTile.DefaultLength)
+public sealed record SoundTile(Sound Sound, int Pitch = 0, int Length = SoundTile.DefaultLength, Wave Wave = Wave.Sine)
 {
     /// <summary>Finer than a step, so a note can be over well before the next one.</summary>
     public const int LengthsPerBeat = 4;

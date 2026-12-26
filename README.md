@@ -3,7 +3,7 @@
 A generative music app on a hex grid. Place tiles that send signals across the cells, mark cells with sounds, and
 let the two make music between them.
 
-A cell can hold one **Engine** item, the icon in its middle, and one **Sound**, the pattern of its border.
+A cell can hold one **Engine** item, the icon in its middle, and one **Sound**, its border.
 Placing and editing work much as in Cloak and Adder's room editor:
 
 - **Place:** tap a tool at the bottom, then a cell, or drag the tool onto a cell. That places one item, selects it and puts the
@@ -35,8 +35,8 @@ The items:
   It dies after taking as many steps as the emitter's **Life** (1 to 64, default 16).
 - **Arrow** (engine): sends a signal that lands on it off in a new direction. It has one to six directions, each with a **weight** from 1 to 9,
   and every signal takes one at random by weight.
-- **Sine** (sound): a sine tone at 440 Hz, with a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
-  and a **Length** of a quarter of a beat to 8 beats (default 1), which is how long the note takes to die away. It follows the tempo.
+- **Tone** (sound): a steady tone at 440 Hz. Its **Wave** is a sine, with a curved border, or a saw, with a jagged one. It has a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
+  and a **Length** of a quarter of a beat to 8 beats (default 1), which is how long the note takes to die away. It follows the tempo. The border punches out when a signal lands on it.
 - A signal landing on a cell with a sound plays it, on that step. That includes the emitter's own cell.
   Signals pass through each other and through emitters.
 - At the sides of the grid a signal turns back the way it came on the next step. Signals that end up on the same cell
@@ -63,7 +63,8 @@ dotnet test
   works steps out 100 ms ahead of the audio clock, so notes land exactly on time however late a timer fires.
 - `tests/Hexabeat.Tests`: tests for the core.
 
-To add a sound, add it to `Sound.All` in `Items.cs` and give it a `.sound-<id>` pattern in `app.css`.
+To add a sound, add it to `Sound.All` in `Items.cs`. To add a wave, add it to `Wave`, give it a border in `HexShape.Border()` and its
+Web Audio name in `BeatView.Oscillator()`.
 To add an engine item, add it to `EngineKind`, give it an icon in `EngineIcon.razor` and its behaviour in `World.Advance()`.
 A new setting on a tile also needs adding to `GridSave`, with a default for grids saved before it.
 

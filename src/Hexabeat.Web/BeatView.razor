@@ -47,13 +47,10 @@
                     }
                     @if (_world.Sounds.TryGetValue(cell, out var sound))
                     {
-                        <g class="sound sound-@sound.Sound.Id" style="@PitchStyle(sound)">
-                            @if (_lastHit.TryGetValue(cell, out int hitStep))
-                            {
-                                <polygon @key="hitStep" points="@CellPoints" class="hit" />
-                            }
-                            <polygon points="@BorderPoints" pathLength="60" class="sound-border" />
-                        </g>
+                        @if (_lastHit.TryGetValue(cell, out int hitStep))
+                        {
+                            <g class="sound" style="@PitchStyle(sound)"><polygon @key="hitStep" points="@CellPoints" class="hit" /></g>
+                        }
                     }
                     @if (_world.Engines.TryGetValue(cell, out var engine))
                     {
@@ -61,6 +58,16 @@
                     }
                 </g>
             }
+            @* Over every cell, as a border punches out past its own. *@
+            <g>
+                @foreach (var (cell, sound) in _world.Sounds)
+                {
+                    <g @key="cell" transform="@HexShape.Translate(cell)" class="sound" style="@PitchStyle(sound)">
+                        @{ bool hit = _lastHit.TryGetValue(cell, out int hitStep); }
+                        <path @key="hitStep" d="@Border(sound)" class="sound-border @(hit ? "punch" : null)" />
+                    </g>
+                }
+            </g>
             @* Round the whole cell for a sound, just the middle for an engine item, so it shows which of the two is selected. *@
             @if (_editor.Selected is { } sel)
             {
@@ -174,7 +181,7 @@
                     <span class="dock-name">Sounds</span>
                     @foreach (var sound in Sound.All)
                     {
-                        @ToolButton(new SoundTool(sound), sound.Name, @<svg viewBox="-1 -1 2 2"><g class="sound sound-@sound.Id" style="@PitchStyle(_editor.Brush(sound))"><polygon points="@BorderPoints" pathLength="60" class="sound-border" /></g></svg>)
+                        @ToolButton(new SoundTool(sound), sound.Name, @<svg viewBox="-1 -1 2 2"><g class="sound" style="@PitchStyle(_editor.Brush(sound))"><path d="@Border(_editor.Brush(sound))" class="sound-border" /></g></svg>)
                     }
                 </div>
             }
@@ -242,7 +249,7 @@
 
     private const string SettingsKey = "hexabeat.settings", GridKey = "hexabeat.grid";
     private static readonly string CellPoints = HexShape.Points(.95);
-    private static readonly string BorderPoints = HexShape.Points(.82);
+    private static readonly Dictionary<Wave, string> Borders = Enum.GetValues<Wave>().ToDictionary(w => w, HexShape.Border);
     private static readonly string MiddlePoints = HexShape.Points(.66);
     private static readonly (HexDir Dir, string Name)[] Directions =
     {
@@ -297,6 +304,8 @@
     private static string PitchStyle(SoundTile tile) =>
         $"--pitch: {Invariant(100.0 * (tile.Pitch - SoundTile.MinPitch) / (SoundTile.MaxPitch - SoundTile.MinPitch))}%";
 
+    private static string Border(SoundTile tile) => Borders[tile.Wave];
+
     private string NameOf(Selection s) => s.Layer == Layer.Engine ? _world.Engines[s.At].Kind.ToString() : _world.Sounds[s.At].Sound.Name;
 
     // ---------- Settings popups ----------
@@ -350,6 +359,15 @@
 
     private RenderFragment SoundFields(SoundTile tile, Action<SoundTile> set) => __builder =>
     {
+        <label>
+            Wave
+            <select value="@tile.Wave" @onchange="e => SetAndHear(tile with { Wave = Enum.Parse<Wave>((string)e.Value!) }, set)">
+                @foreach (var wave in Enum.GetValues<Wave>())
+                {
+                    <option value="@wave">@wave</option>
+                }
+            </select>
+        </label>
         <NumberField Label="Pitch" Value="tile.Pitch" Shown="@PitchText(tile)" Min="SoundTile.MinPitch" Max="SoundTile.MaxPitch"
                      Changed="v => SetAndHear(tile with { Pitch = v }, set)" />
         <NumberField Label="Length" Value="tile.Length" Shown="@FormattableString.Invariant($"{tile.Beats:0.##}")" Min="1" Max="SoundTile.MaxLength"
@@ -366,7 +384,7 @@
 
     private void PlayNow(SoundTile tile)
     {
-        if (_js.Invoke<double>("hexabeat.now") >= 0) _js.InvokeVoid("hexabeat.preview", tile.Sound.Wave, tile.Frequency, Seconds(tile));
+        if (_js.Invoke<double>("hexabeat.now") >= 0) _js.InvokeVoid("hexabeat.preview", Oscillator(tile.Wave), tile.Frequency, Seconds(tile));
     }
 
     /// <summary>The pitch keys: the selected sound, or what the held sound tool places.</summary>
@@ -382,6 +400,9 @@
         int pitch = Math.Clamp(tile.Pitch + by, SoundTile.MinPitch, SoundTile.MaxPitch);
         if (pitch != tile.Pitch) SetAndHear(tile with { Pitch = pitch }, set);
     }
+
+    /// <summary>The Web Audio name of a wave.</summary>
+    private static string Oscillator(Wave wave) => wave == Wave.Saw ? "sawtooth" : "sine";
 
     private static string PitchText(SoundTile tile) => tile.Pitch > 0 ? $"+{tile.Pitch}" : tile.Pitch.ToString();
 
@@ -756,7 +777,7 @@
     private void Advance()
     {
         var frame = _world.Advance();
-        foreach (var hit in frame.Hits) _js.InvokeVoid("hexabeat.play", hit.Tile.Sound.Wave, hit.Tile.Frequency, Seconds(hit.Tile), _nextStepAt);
+        foreach (var hit in frame.Hits) _js.InvokeVoid("hexabeat.play", Oscillator(hit.Tile.Wave), hit.Tile.Frequency, Seconds(hit.Tile), _nextStepAt);
         _ahead.Enqueue((_nextStepAt, frame));
         _nextStepAt += StepSeconds;
     }

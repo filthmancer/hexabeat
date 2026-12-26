@@ -42,6 +42,47 @@ public static class HexShape
         return FormattableString.Invariant($"{size * Math.Cos(angle):0.####},{size * Math.Sin(angle):0.####}");
     }));
 
+    /// <summary>A sound's border: a hexagon whose sides run in the shape of its wave.</summary>
+    public static string Border(Wave wave) => wave switch
+    {
+        Wave.Saw => SawBorder(),
+        _ => SineBorder(),
+    };
+
+    private const double BorderSize = .8, BorderSwing = .09;
+
+    /// <summary>Teeth that climb outwards going clockwise, then drop straight back in.</summary>
+    private static string SawBorder()
+    {
+        const int teeth = 2;
+        var points = Enumerable.Range(0, 6 * teeth).SelectMany(i => new[]
+        {
+            Along(i / (double)teeth, BorderSize - BorderSwing), Along((i + 1) / (double)teeth, BorderSize + BorderSwing),
+        });
+        return "M" + string.Join('L', points.Select(Point)) + "Z";
+    }
+
+    /// <summary>Even ripples with an outward one on each corner, which rounds it.</summary>
+    private static string SineBorder()
+    {
+        const int turns = 4;
+        // Curves from halfway to halfway between points that swing out and in, bending at each. That only gets
+        // half as far out and in as the points do.
+        var points = Enumerable.Range(0, 6 * turns).Select(i => Along(i / (double)turns, BorderSize + (i % 2 == 0 ? 2 : -2) * BorderSwing)).ToArray();
+        var halfway = points.Select((p, i) => ((p.X + points[(i + 1) % points.Length].X) / 2, (p.Y + points[(i + 1) % points.Length].Y) / 2)).ToArray();
+        return $"M{Point(halfway[^1])}" + string.Concat(points.Select((p, i) => $"Q{Point(p)} {Point(halfway[i])}")) + "Z";
+    }
+
+    /// <summary>A point on a hexagon's outline, so many sides clockwise from the top corner.</summary>
+    private static (double X, double Y) Along(double sides, double size)
+    {
+        int side = (int)sides;
+        double part = sides - side, from = Math.PI / 3 * side - Math.PI / 2, to = from + Math.PI / 3;
+        return (size * (Math.Cos(from) * (1 - part) + Math.Cos(to) * part), size * (Math.Sin(from) * (1 - part) + Math.Sin(to) * part));
+    }
+
+    private static string Point((double X, double Y) p) => FormattableString.Invariant($"{p.X:0.####},{p.Y:0.####}");
+
     /// <summary>The viewBox that just fits a grid of this many rings.</summary>
     public static string ViewBox(int radius)
     {

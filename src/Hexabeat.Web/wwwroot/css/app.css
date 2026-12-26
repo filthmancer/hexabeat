@@ -20,11 +20,9 @@
     color-scheme: dark;
 }
 
-/* Sounds: the border colour is the pitch, from low to high (--pitch, 0% to 100%, is set where a sound is drawn),
-   and each sound has its own pattern. A border is 60 long, 10 to a side starting at the top
-   corner, so dashes that add up to 10, 5 or 2 sit the same on every side. */
+/* Sounds: the border colour is the pitch, from low to high (--pitch, 0% to 100%, is set where a sound is drawn).
+   Its shape is the sound's wave, from HexShape.Border. */
 .sound { --sound: color-mix(in srgb, var(--pitch-high) var(--pitch), var(--pitch-low)); }
-.sound-sine { --pattern: 6 4; --shift: 3; }
 
 html, body {
     height: 100%;
@@ -78,7 +76,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .floor { fill: var(--floor); }
 .engine-core { fill: var(--accent); }
 .engine-line { fill: none; stroke: var(--accent); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
-.sound-border { fill: none; stroke: var(--sound); stroke-width: .15; stroke-dasharray: var(--pattern); stroke-dashoffset: var(--shift); }
+.sound-border { fill: none; stroke: var(--sound); stroke-width: .1; pointer-events: none; }
 
 /* A signal on a cell, fading over the step it is there. */
 .pulse { fill: var(--pulse); animation: pulse ease-out both; }
@@ -86,13 +84,23 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 /* A sound going off. */
 .hit { fill: var(--sound); animation: hit .5s ease-out both; }
 @keyframes hit { from { opacity: .9; } to { opacity: 0; } }
+/* Its border punches out, dips back past its size and settles. */
+.punch { transform-origin: 0 0; animation: punch .32s ease-out; }
+@keyframes punch {
+    0% { transform: scale(1); }
+    22% { transform: scale(1.28); stroke-width: .12; animation-timing-function: ease-in-out; }
+    62% { transform: scale(.94); }
+    100% { transform: scale(1); }
+}
 /* With motion off they show at one strength for as long as they last, then go. */
 .still :is(.pulse, .hit) { animation-timing-function: step-end; }
 .still .pulse { animation-name: pulse-still; }
+.still .punch { animation: none; }
 @keyframes pulse-still { from, to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) {
     .pulse, .hit { animation-timing-function: step-end; }
     .pulse { animation-name: pulse-still; }
+    .punch { animation: none; }
 }
 
 /* The footer: boxes 40px tall on the bottom edge, each group of tools with its name above. */
