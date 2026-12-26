@@ -10,7 +10,11 @@ public sealed record Hit(Hex At, SoundTile Tile, IReadOnlyList<AppliedEffect> Ef
 
 /// <summary>What there is to see and hear on one step.</summary>
 /// <param name="Resting">The cells of kills that let signals pass on this step.</param>
-public sealed record Frame(int Step, IReadOnlyList<Pulse> Pulses, IReadOnlyList<Hit> Hits, IReadOnlySet<Hex> Resting);
+/// <param name="Cups">How full each cup is over this step.</param>
+public sealed record Frame(int Step, IReadOnlyList<Pulse> Pulses, IReadOnlyList<Hit> Hits, IReadOnlySet<Hex> Resting, IReadOnlyDictionary<Hex, CupBeat> Cups);
+
+/// <summary>How full a cup is over a step, 0 to <see cref="EngineTile.FullCup"/>: from what signals landing on it bring it to, down to what it has drained to by the next.</summary>
+public readonly record struct CupBeat(int Level, int End);
 
 /// <summary>
 /// The grid, what is on it, and the signals crossing it. Knows nothing of real time: whoever owns it calls
@@ -28,6 +32,10 @@ public sealed class World
     /// the link is kept, so switching an effect over and back leaves it as it was.
     /// </summary>
     private readonly HashSet<(Hex Envelope, Hex Filter)> _sweeps = new();
+    /// <summary>Which cup sets off which emitter or moves which effect. There is always one of each there.</summary>
+    private readonly HashSet<(Hex Cup, Hex Target)> _pours = new();
+    /// <summary>How full each cup is that is not empty.</summary>
+    private readonly Dictionary<Hex, int> _levels = new();
     private readonly HashSet<Hex> _disabled;
     /// <summary>Which of its ways each sequential arrow sends the next signal, once it has sent one.</summary>
     private readonly Dictionary<Hex, int> _turns = new();
@@ -94,6 +102,8 @@ public sealed class World
     {
         if (!Contains(cell)) return;
         RemoveEffect(cell);
+        // Links and what is in a cup stay while its settings are edited.
+        if (_engines.TryGetValue(cell, out var old) && old.Kind != tile.Kind) RemoveEngine(cell);
         // A sequential arrow keeps its place while its directions are edited.
         if (!tile.Sequential) _turns.Remove(cell);
         // And a kill goes on resting while how long for is.
@@ -121,6 +131,9 @@ public sealed class World
 
     public bool RemoveEngine(Hex cell)
     {
+        if (!_engines.ContainsKey(cell)) return false;
+        _pours.RemoveWhere(p => p.Cup == cell || p.Target == cell);
+        _levels.Remove(cell);
         _turns.Remove(cell);
         _killedOn.Remove(cell);
         return Changed(_engines.Remove(cell));
@@ -134,6 +147,8 @@ public sealed class World
 
     public bool RemoveEffect(Hex cell)
     {
+        if (!_effects.ContainsKey(cell)) return false;
+        _pours.RemoveWhere(p => p.Target == cell);
         _links.RemoveWhere(l => l.Effect == cell);
         _sweeps.RemoveWhere(s => s.Envelope == cell || s.Filter == cell);
         return Changed(_effects.Remove(cell));
@@ -151,7 +166,33 @@ public sealed class World
     /// <summary>Every effect linked to the sound on a cell, always in the same order. They all apply.</summary>
     public IReadOnlyList<AppliedEffect> EffectsOn(Hex sound) =>
         _links.Where(l => l.Sound == sound).OrderBy(l => l.Effect.R).ThenBy(l => l.Effect.Q)
-            .Select(l => new AppliedEffect(_effects[l.Effect], Sweeps.Where(s => s.Filter == l.Effect).Select(s => _effects[s.Envelope].Envelope).ToArray())).ToArray();
+            .Select(l => new AppliedEffect(l.Effect, _effects[l.Effect], HeightOf(l.Effect),
+                Sweeps.Where(s => s.Filter == l.Effect).Select(s => new AppliedEnvelope(_effects[s.Envelope].Envelope, HeightOf(s.Envelope))).ToArray(),
+                CupsOn(l.Effect).Any())).ToArray();
+
+    private double HeightOf(Hex effect)
+    {
+        var cups = CupsOn(effect).ToList();
+        return cups.Count == 0 ? 1 : _effects[effect].Envelope.HeightAt(Math.Min(1, cups.Sum(LevelOf) / (double)EngineTile.FullCup));
+    }
+
+    /// <summary>The cups linked to emitters and effects.</summary>
+    public IReadOnlyCollection<(Hex Cup, Hex Target)> Pours => _pours;
+
+    /// <summary>The cups linked to an emitter or effect, always in the same order. Several on an effect add up, to no more than one full one.</summary>
+    public IEnumerable<Hex> CupsOn(Hex target) => _pours.Where(p => p.Target == target).Select(p => p.Cup).OrderBy(c => (c.R, c.Q));
+
+    /// <summary>How full a cup is, 0 to <see cref="EngineTile.FullCup"/>.</summary>
+    public int LevelOf(Hex cup) => _levels.GetValueOrDefault(cup);
+
+    private bool IsKind(Hex cell, EngineKind kind) => _engines.TryGetValue(cell, out var tile) && tile.Kind == kind;
+
+    /// <summary>Whether these cells hold a cup and something for it to set off or move.</summary>
+    public bool CanPour(Hex cup, Hex target) => IsKind(cup, EngineKind.Cup) && (IsKind(target, EngineKind.Emitter) || _effects.ContainsKey(target));
+
+    /// <summary>Links a cup to an emitter or effect, or unlinks it. Returns whether that changed anything.</summary>
+    public bool SetPouring(Hex cup, Hex target, bool linked) =>
+        CanPour(cup, target) && Changed(linked ? _pours.Add((cup, target)) : _pours.Remove((cup, target)));
 
     /// <summary>Whether these cells hold an ADSR and a filter for it to sweep.</summary>
     public bool CanSweep(Hex envelope, Hex filter) =>
@@ -183,14 +224,28 @@ public sealed class World
         foreach (var effect in effects) SetLinked(effect, to, true);
     }
 
+    /// <summary>Moves an engine item to a cell with nothing in its middle, keeping its links and what is in a cup.</summary>
+    public void MoveEngine(Hex from, Hex to)
+    {
+        if (!Contains(to) || _effects.ContainsKey(to) || _engines.ContainsKey(to) || !_engines.TryGetValue(from, out var tile)) return;
+        var pours = _pours.Where(p => p.Cup == from || p.Target == from).ToList();
+        int level = LevelOf(from);
+        RemoveEngine(from);
+        SetEngine(to, tile);
+        if (level > 0) _levels[to] = level;
+        foreach (var (cup, target) in pours) SetPouring(cup == from ? to : cup, target == from ? to : target, true);
+    }
+
     /// <summary>Moves an effect to a cell with nothing in its middle, keeping its links.</summary>
     public void MoveEffect(Hex from, Hex to)
     {
         if (!Contains(to) || _effects.ContainsKey(to) || _engines.ContainsKey(to) || !_effects.TryGetValue(from, out var tile)) return;
         var sounds = _links.Where(l => l.Effect == from).Select(l => l.Sound).ToList();
         var sweeps = _sweeps.Where(s => s.Envelope == from || s.Filter == from).ToList();
+        var cups = CupsOn(from).ToList();
         RemoveEffect(from);
         SetEffect(to, tile);
+        foreach (var cup in cups) SetPouring(cup, to, true);
         foreach (var (envelope, filter) in sweeps) SetSweeping(envelope == from ? to : envelope, filter == from ? to : filter, true);
         foreach (var sound in sounds) SetLinked(to, sound, true);
     }
@@ -204,7 +259,8 @@ public sealed class World
     /// <summary>
     /// One step: pulses at the end of their life go, the others move a cell, or back the way they came if the next is disabled or off the grid,
     /// and emitters on enabled cells whose turn it is start a pulse on their own cell. Pulses on an arrow are pointed one of its ways, at random or the next in turn. Those on a kill
-    /// that is not resting go no further. Then each cell with a pulse on it sets off its sound, once however many pulses landed there.
+    /// that is not resting go no further. Each on a cup adds to it, and one that fills up sets off the emitters linked to it, which otherwise keep quiet.
+    /// Then each cell with a pulse on it sets off its sound, once however many pulses landed there.
     /// </summary>
     public Frame Advance()
     {
@@ -212,8 +268,9 @@ public sealed class World
         var pulses = _pulses.Where(p => p.Left > 0).Select(Move).ToList();
         foreach (var (cell, tile) in _engines)
         {
-            if (tile.Kind == EngineKind.Emitter && tile.EmitsOn(step) && IsEnabled(cell)) pulses.Add(new Pulse(_nextPulseId++, cell, tile.Dir, tile.Life));
+            if (tile.Kind == EngineKind.Emitter && tile.EmitsOn(step) && !CupsOn(cell).Any()) Emit(cell, tile, pulses);
         }
+        var cups = FillCups(pulses);
         // Before any kill this step, so signals that land on one together all die.
         var resting = _killedOn.Where(k => step - k.Value <= _engines[k.Key].Rest).Select(k => k.Key).ToHashSet();
         for (int i = 0; i < pulses.Count; i++)
@@ -236,7 +293,35 @@ public sealed class World
 
         var hits = pulses.Select(p => p.At).Distinct()
             .Where(_sounds.ContainsKey).Select(at => new Hit(at, _sounds[at], EffectsOn(at))).ToList();
-        return new Frame(step, pulses, hits, resting);
+        // Effects on those notes went by how full the cups were as they landed.
+        foreach (var (cell, beat) in cups) _levels[cell] = beat.End;
+        return new Frame(step, pulses, hits, resting, cups);
+    }
+
+    private void Emit(Hex cell, EngineTile emitter, List<Pulse> pulses)
+    {
+        if (IsEnabled(cell)) pulses.Add(new Pulse(_nextPulseId++, cell, emitter.Dir, emitter.Life));
+    }
+
+    /// <summary>Fills every cup by the pulses on it, and adds those of the emitters that sets off. They start on their own cells, so never fill another.</summary>
+    private Dictionary<Hex, CupBeat> FillCups(List<Pulse> pulses)
+    {
+        var landed = pulses.ToLookup(p => p.At);
+        var cups = new Dictionary<Hex, CupBeat>();
+        foreach (var (cell, tile) in _engines)
+        {
+            if (tile.Kind != EngineKind.Cup) continue;
+            int was = LevelOf(cell), level = Math.Min(EngineTile.FullCup, was + tile.Fill * landed[cell].Count());
+            bool full = level == EngineTile.FullCup;
+            _levels[cell] = level;
+            cups[cell] = new(level, full && !tile.StaysFull ? 0 : Math.Max(0, level - tile.Decay));
+            if (!full || was == EngineTile.FullCup) continue;
+            foreach (var (_, target) in _pours.Where(p => p.Cup == cell))
+            {
+                if (_engines.TryGetValue(target, out var emitter)) Emit(target, emitter, pulses);
+            }
+        }
+        return cups;
     }
 
     private HexDir NextInTurn(Hex cell, EngineTile arrow)

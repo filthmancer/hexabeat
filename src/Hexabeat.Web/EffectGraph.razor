@@ -8,15 +8,42 @@
         @* The level at which a sound is let through unchanged. *@
         <line x1="0" x2="@EffectCurve.Width" y1="@S(EffectCurve.DecibelsY(0))" y2="@S(EffectCurve.DecibelsY(0))" class="graph-guide" />
     }
-    @if (ShowsSweep)
+    @if (Tile.Kind == EffectKind.Filter && Cups is not null)
     {
-        @* How it is with the envelope at its fullest. *@
-        <path d="@EffectCurve.Path(Tile with { Filter = Tile.Filter with { Cutoff = Tile.Filter.SweptCutoff } })" class="graph-line swept" />
+        @* One curve, at its places with the cups empty and full, and sliding between them as they are now (hexabeatUi.pour). *@
+        string curve = EffectCurve.Sliding(Tile.Filter);
+        string from = S(EffectCurve.CutoffX(Tile.Filter.Cutoff)), to = S(EffectCurve.CutoffX(Tile.Filter.Full));
+        @if (Swept)
+        {
+            <path d="@curve" transform="translate(@S(EffectCurve.CutoffX(Tile.Filter.SweptCutoff)) 0)" class="graph-line swept" />
+        }
+        <path d="@curve" transform="translate(@from 0)" class="graph-line cupped" />
+        <path d="@curve" transform="translate(@to 0)" class="graph-line cupped" />
+        <path d="@curve" class="graph-line" data-cups="@Cups" data-moves="across" data-empty="@from" data-full="@to" />
     }
-    <path d="@EffectCurve.Path(Tile)" class="graph-line" />
-    @for (int i = 0; i < Handles.Length; i++)
+    else if (Tile.Kind == EffectKind.Adsr && Cups is not null)
     {
-        <circle cx="@S(Handles[i].X)" cy="@S(Handles[i].Y)" r="6" class="graph-node @(ShowsSweep && i == 1 ? "swept" : null) @(_held == i ? "held" : null)" />
+        <path d="@EffectCurve.Path(Tile)" class="graph-line cupped" />
+        <path class="graph-line" data-cups="@Cups" data-moves="height" data-shape="@EffectCurve.Path(Tile)" data-base="@S(EffectCurve.Base)"
+              data-empty="@S(Tile.Envelope.EmptyLevel)" data-full="1" />
+    }
+    else
+    {
+        @if (Swept && Tile.Kind == EffectKind.Filter)
+        {
+            @* How it is with the envelope at its fullest. *@
+            <path d="@EffectCurve.Path(Tile with { Filter = Tile.Filter with { Cutoff = Tile.Filter.SweptCutoff } })" class="graph-line swept" />
+        }
+        <path d="@EffectCurve.Path(Tile)" class="graph-line" />
+    }
+    @foreach (var (part, x, y) in Handles)
+    {
+        <circle @key="part" cx="@S(x)" cy="@S(y)" r="6" class="graph-node @(part == Part.Sweep ? "swept" : part is Part.Full or Part.Empty ? "cup" : null) @(_held == part ? "held" : null)" />
+    }
+    @if (Tile.Kind == EffectKind.Filter && Cups is not null)
+    {
+        <circle cy="@S(EffectCurve.DecibelsY(Tile.Filter.Resonance))" r="3.5" class="graph-live" data-cups="@Cups" data-moves="across"
+                data-empty="@S(EffectCurve.CutoffX(Tile.Filter.Cutoff))" data-full="@S(EffectCurve.CutoffX(Tile.Filter.Full))" />
     }
 </svg>
 
@@ -25,24 +52,40 @@
     [Parameter, EditorRequired] public EventCallback<EffectTile> Changed { get; set; }
     /// <summary>For a filter, whether an envelope sweeps it. That shows as a second curve, with a handle for how far it goes.</summary>
     [Parameter] public bool Swept { get; set; }
+    /// <summary>The cells of the cups linked to it, as the page takes them, or null for none. They add a handle for where they start or go to.</summary>
+    [Parameter] public string? Cups { get; set; }
     /// <summary>A handle was let go.</summary>
     [Parameter] public EventCallback Dropped { get; set; }
 
-    private bool ShowsSweep => Swept && Tile.Kind == EffectKind.Filter;
+    private enum Part { Attack, Decay, Release, Empty, Cutoff, Full, Sweep }
 
-    private int? _held;
+    private Part? _held;
     /// <summary>From the finger to the handle it took, so the handle does not jump to it.</summary>
     private (double X, double Y) _grip;
 
-    private (double X, double Y)[] Handles => Tile is { Kind: EffectKind.Adsr, Envelope: var e }
-        ? new[]
+    private List<(Part Part, double X, double Y)> Handles
+    {
+        get
         {
-            (EffectCurve.AttackX(e), EffectCurve.LevelY(1)),
-            (EffectCurve.DecayX(e), EffectCurve.LevelY(e.SustainLevel)),
-            (EffectCurve.ReleaseX(e), EffectCurve.LevelY(0)),
+            var handles = new List<(Part, double, double)>();
+            if (Tile is { Kind: EffectKind.Adsr, Envelope: var e })
+            {
+                handles.Add((Part.Attack, EffectCurve.AttackX(e), EffectCurve.LevelY(1)));
+                handles.Add((Part.Decay, EffectCurve.DecayX(e), EffectCurve.LevelY(e.SustainLevel)));
+                handles.Add((Part.Release, EffectCurve.ReleaseX(e), EffectCurve.LevelY(0)));
+                // Where the peak comes down to.
+                if (Cups is not null) handles.Add((Part.Empty, EffectCurve.AttackX(e), EffectCurve.LevelY(e.EmptyLevel)));
+                return handles;
+            }
+            var f = Tile.Filter;
+            double y = EffectCurve.DecibelsY(f.Resonance);
+            handles.Add((Part.Cutoff, EffectCurve.CutoffX(f.Cutoff), y));
+            if (Cups is not null) handles.Add((Part.Full, EffectCurve.CutoffX(f.Full), y));
+            // Below the cups' own, or the two could be on the same spot.
+            if (Swept) handles.Add((Part.Sweep, EffectCurve.CutoffX(f.SweptCutoff), Cups is null ? y : y + 22));
+            return handles;
         }
-        : (ShowsSweep ? new[] { Tile.Filter.Cutoff, Tile.Filter.SweptCutoff } : new[] { Tile.Filter.Cutoff })
-            .Select(c => (EffectCurve.CutoffX(c), EffectCurve.DecibelsY(Tile.Filter.Resonance))).ToArray();
+    }
 
     private static string S(double d) => FormattableString.Invariant($"{d:0.##}");
 
@@ -58,9 +101,9 @@
         ((IJSInProcessRuntime)JS).InvokeVoid("hexabeatUi.capture", "graph", e.PointerId);
         var (x, y) = PointUnder(e);
         var handles = Handles;
-        int near = Enumerable.Range(0, handles.Length).MinBy(i => double.Hypot(handles[i].X - x, handles[i].Y - y));
-        _held = near;
-        _grip = (handles[near].X - x, handles[near].Y - y);
+        var near = handles.MinBy(h => double.Hypot(h.X - x, h.Y - y));
+        _held = near.Part;
+        _grip = (near.X - x, near.Y - y);
     }
 
     private async Task Move(PointerEventArgs e)
@@ -70,19 +113,17 @@
         x += _grip.X;
         y += _grip.Y;
         var v = Tile.Envelope;
-        var tile = Tile.Kind == EffectKind.Filter
-            ? held == 1
-                ? Tile with { Filter = Tile.Filter with { Sweep = Math.Clamp((int)Math.Round((EffectCurve.CutoffFor(x) - Tile.Filter.Cutoff) / (double)Filter.SemitonesPerSweep), -Filter.MaxSweep, Filter.MaxSweep) } }
-                : Tile with { Filter = Tile.Filter with { Cutoff = EffectCurve.CutoffFor(x), Resonance = EffectCurve.ResonanceFor(y) } }
-            : Tile with
-            {
-                Envelope = held switch
-                {
-                    0 => v with { Attack = EffectCurve.TimeFor(x - EffectCurve.AttackX(v with { Attack = 0 })) },
-                    1 => v with { Decay = EffectCurve.TimeFor(x - EffectCurve.AttackX(v)), Sustain = EffectCurve.SustainFor(y) },
-                    _ => v with { Release = EffectCurve.TimeFor(x - EffectCurve.HoldX(v)) },
-                },
-            };
+        var f = Tile.Filter;
+        var tile = held switch
+        {
+            Part.Attack => Tile with { Envelope = v with { Attack = EffectCurve.TimeFor(x - EffectCurve.AttackX(v with { Attack = 0 })) } },
+            Part.Decay => Tile with { Envelope = v with { Decay = EffectCurve.TimeFor(x - EffectCurve.AttackX(v)), Sustain = EffectCurve.SustainFor(y) } },
+            Part.Release => Tile with { Envelope = v with { Release = EffectCurve.TimeFor(x - EffectCurve.HoldX(v)) } },
+            Part.Empty => Tile with { Envelope = v with { Empty = EffectCurve.SustainFor(y) } },
+            Part.Cutoff => Tile with { Filter = f with { Cutoff = EffectCurve.CutoffFor(x), Resonance = EffectCurve.ResonanceFor(y) } },
+            Part.Full => Tile with { Filter = f with { Full = EffectCurve.CutoffFor(x), Resonance = EffectCurve.ResonanceFor(y) } },
+            _ => Tile with { Filter = f with { Sweep = Math.Clamp((int)Math.Round((EffectCurve.CutoffFor(x) - f.Cutoff) / (double)Filter.SemitonesPerSweep), -Filter.MaxSweep, Filter.MaxSweep) } },
+        };
         if (tile != Tile) await Changed.InvokeAsync(tile);
     }
 

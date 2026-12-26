@@ -78,7 +78,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 /* Disabled cells only show, as outlines, while the tool that switches them is in use. What needs a signal to work is dimmed on them. */
 .off > .floor { fill: transparent; stroke: var(--line); stroke-width: .05; }
 #board:not(.switching) .off > .floor { visibility: hidden; }
-.off :is(.engine-core, .engine-line, .sound-border) { opacity: .35; }
+.off :is(.engine-core, .engine-line, .liquid, .sound-border) { opacity: .35; }
 /* A kill letting signals pass for a while. */
 .resting .engine-line { opacity: .35; }
 .engine-core { fill: var(--accent); }
@@ -90,6 +90,9 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .link line { stroke: var(--effect); stroke-width: .07; stroke-dasharray: .2 .17; }
 .link circle { fill: var(--effect); }
 .link .link-ring { fill: none; stroke: var(--effect); stroke-width: .07; }
+/* A cup and what it sets off or moves. How bright it is goes by how full the cup is. */
+.pour line, .pour .link-ring { stroke: var(--accent); }
+.liquid { fill: var(--accent); fill-opacity: .38; stroke: var(--accent); stroke-width: .07; pointer-events: none; }
 .sound-border { fill: none; stroke: var(--sound); stroke-width: .1; pointer-events: none; }
 .sound-border[data-look="Bass"] { stroke-width: .2; }
 .sound-border[data-look="Snare"] { stroke-linejoin: round; }
@@ -126,13 +129,15 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
     .dock .dock-box .sq { width: var(--tool); }
     .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 4px; }
 }
+@media (max-width: 414px) { .dock { --tool: 24px; } }
 @media (max-width: 389px) {
-    .dock { --tool: 25px; gap: 3px; max-width: calc(100% - 79px); }
+    .dock { gap: 3px; max-width: calc(100% - 79px); }
     .dock .dock-name { font-size: 9px; }
     .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 3px; }
 }
+@media (max-width: 374px) { .dock { --tool: 22px; } }
 @media (max-width: 349px) {
-    .dock { --tool: 20px; gap: 2px; }
+    .dock { --tool: 18px; gap: 2px; }
     .dock .tool svg { width: 18px; }
     .dock .dock-name { font-size: 8px; }
 }
@@ -196,6 +201,10 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .graph-node.swept { fill: var(--void); stroke: var(--effect); }
 .graph-guide { stroke: var(--line); }
 .graph-node { fill: var(--effect); stroke: var(--void); stroke-width: 2; }
+/* What a cup moves: yellow, as the cup is. The faint curves are where it starts and ends. */
+.graph-line.cupped { opacity: .3; }
+.graph-node.cup { fill: var(--void); stroke: var(--accent); }
+.graph-live { fill: var(--accent); pointer-events: none; }
 .graph-node.held { fill: var(--text); }
 .pop.open:has(.graph) { width: 240px; }
 .hint { margin: 0; font-size: 12px; line-height: 1.35; color: var(--text-dim); }

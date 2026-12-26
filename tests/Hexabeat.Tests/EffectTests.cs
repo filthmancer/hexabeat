@@ -93,7 +93,7 @@ public class EffectTests
         _world.SetLinked(D, C, true);
         _editor.Drop(new EffectTool(), A);
         Stroke(D);
-        Assert.Equal(new Envelope(), Assert.Single(Assert.Single(_world.EffectsOn(C)).Sweeps));
+        Assert.Equal(new AppliedEnvelope(new Envelope(), 1), Assert.Single(Assert.Single(_world.EffectsOn(C)).Sweeps));
         Assert.Equal(new[] { C }, _world.SoundsOf(A));
 
         // It does nothing between two of a kind, and is there again once they differ.
@@ -147,5 +147,9 @@ public class EffectTests
         var band = low with { Type = FilterType.BandPass };
         Assert.Equal(0, band.DecibelsAt(low.Hertz), 3);
         Assert.True(band.DecibelsAt(low.Hertz * 4) < -10);
+        foreach (var filter in new[] { low, high, band })
+        {
+            foreach (int beside in new[] { -30, -5, 0, 5, 20 }) Assert.Equal(filter.DecibelsAt(Filter.HertzAt(60 + beside)), filter.DecibelsBeside(beside), .5);
+        }
     }
 }

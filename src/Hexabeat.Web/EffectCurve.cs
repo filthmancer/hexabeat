@@ -8,7 +8,8 @@ public static class EffectCurve
     public const double Width = 200, Height = 100;
 
     // The envelope: attack, decay and release get as much width as their settings, and the held part always the same.
-    private const double Left = 8, Base = 92, Top = 10, TimeWidth = 51, HoldWidth = 31;
+    public const double Base = 92;
+    private const double Left = 8, Top = 10, TimeWidth = 51, HoldWidth = 31;
     // The filter: decibels up from the bottom, and pitch across.
     private const double MinDb = -30, MaxDb = 20;
 
@@ -29,10 +30,26 @@ public static class EffectCurve
 
     public static string Path(EffectTile tile) => tile.Kind == EffectKind.Adsr ? Path(tile.Envelope, 0, 0, 1, 1) : Path(tile.Filter, 0, 0, 1, 1, 100);
 
+    /// <summary>A filter's line with its cutoff at nothing across, long enough either way to fill the graph wherever it is slid to.</summary>
+    public static string Sliding(Filter f) => Sliding(f, 0, 0, 1, 1, 200);
+
+    // The middle of a cell, and the envelope's foot in it.
+    private const double IconWidth = .96, IconHeight = .6;
+    public const double IconBase = IconHeight / 2;
+    public static string IconSliding(Filter f) => Sliding(f, -IconWidth / 2, -IconHeight / 2, IconWidth / Width, IconHeight / Height, 60);
+    public static double IconSlide(double cutoff) => IconWidth / Width * CutoffX(cutoff);
+
+    private static string Sliding(Filter f, double x0, double y0, double sx, double sy, int parts) =>
+        "M" + string.Join('L', Enumerable.Range(0, parts + 1).Select(i =>
+        {
+            double beside = Filter.MaxCutoff * (2.0 * i / parts - 1);
+            return FormattableString.Invariant($"{x0 + sx * CutoffX(beside):0.###} {y0 + sy * Math.Min(Height, DecibelsY(f.DecibelsBeside(beside))):0.###}");
+        }));
+
     /// <summary>The same line small and round the origin, for the middle of a cell. An envelope is stretched to fill it, or short ones would not show.</summary>
     public static string IconPath(EffectTile tile)
     {
-        const double w = .96, h = .6;
+        const double w = IconWidth, h = IconHeight;
         if (tile.Kind == EffectKind.Filter) return Path(tile.Filter, -w / 2, -h / 2, w / Width, h / Height, 24);
         double x = w / (ReleaseX(tile.Envelope) - Left), y = h / (Base - Top);
         return Path(tile.Envelope, -w / 2 - Left * x, -h / 2 - Top * y, x, y);

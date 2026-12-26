@@ -63,7 +63,7 @@ public sealed class Editor
             _selected = value;
         }
     }
-    /// <summary>The selected effect is being linked: pressing sounds, or filters for an ADSR, links or unlinks them.</summary>
+    /// <summary>The selected effect or cup is being linked: pressing sounds, or filters for an ADSR, or emitters and effects for a cup, links or unlinks them.</summary>
     public bool Linking { get; private set; }
     /// <summary>Whether the held tool's settings show under its name. They do each time one is picked, but for the effect.</summary>
     public bool BrushOpen { get; set; }
@@ -111,8 +111,13 @@ public sealed class Editor
     /// <summary>Whether a tool places items, one to a press. The others stay in hand and work on every cell a press goes over.</summary>
     private static bool Places(Tool tool) => tool is not (TrashTool or CellTool);
 
-    /// <summary>Starts or stops linking the selected effect.</summary>
-    public void ToggleLinking() => Linking = !Linking && Tool is null && Selected is { Layer: Layer.Effect };
+    /// <summary>Whether an item is one that is linked to others: an effect or a cup.</summary>
+    public bool Links(Selection item) => item.Layer == Layer.Effect || (item.Layer == Layer.Engine && IsCup(item.At));
+
+    private bool IsCup(Hex cell) => _world.Engines.TryGetValue(cell, out var tile) && tile.Kind == EngineKind.Cup;
+
+    /// <summary>Starts or stops linking the selected effect or cup.</summary>
+    public void ToggleLinking() => Linking = !Linking && Tool is null && Selected is { } item && Links(item);
 
     /// <summary>Closes one thing: linking, the held tool's settings, the selection's settings, then the tool or the selection.</summary>
     public void Escape()
@@ -139,16 +144,16 @@ public sealed class Editor
             else _under = cell;
             return;
         }
-        if (Linking && Selected is { } effect)
+        if (Linking && Selected is { } source)
         {
-            if (cell is { } target && CanLink(effect.At, target))
+            if (cell is { } target && CanLink(source.At, target))
             {
-                _link = SwitchLink(effect.At, target);
+                _link = SwitchLink(source.At, target);
                 return;
             }
             // Anywhere else ends it. An empty cell does no more than that, as it is likely a near miss.
             Linking = false;
-            if (cell is not { } other || other == effect.At || ItemsAt(other).Count == 0) return;
+            if (cell is not { } other || other == source.At || ItemsAt(other).Count == 0) return;
         }
         if (cell is not { } at || !_world.Contains(at))
         {
@@ -192,6 +197,7 @@ public sealed class Editor
         if (_link is { } link) 
         {
             if (Selected is not { } effect) return false;
+            if (IsCup(effect.At)) return _world.SetPouring(effect.At, at, link);
             // Both, if the cell has both.
             return _world.SetLinked(effect.At, at, link) | (_world.CanSweep(effect.At, at) && _world.SetSweeping(effect.At, at, link));
         }
@@ -245,17 +251,17 @@ public sealed class Editor
         _link = _enable = null;
     }
 
-    /// <summary>A new effect does nothing until it is linked, so that comes next, if there is anything to link it to.</summary>
+    /// <summary>A new effect or cup does nothing until it is linked, so that comes next, if there is anything to link it to.</summary>
     private void SelectPlaced(Selection? placed)
     {
         Selected = placed;
-        Linking = placed is { Layer: Layer.Effect, At: var at } && HasTargets(at);
+        Linking = placed is not null && Links(placed) && HasTargets(placed.At);
     }
 
-    /// <summary>Whether there is anything on the grid to link an effect to.</summary>
-    public bool HasTargets(Hex effect) => _world.Sounds.Count > 0 || _world.Effects.Keys.Any(e => _world.CanSweep(effect, e));
+    /// <summary>Whether there is anything on the grid to link an effect or cup to.</summary>
+    public bool HasTargets(Hex source) => _world.Cells.Any(c => CanLink(source, c));
 
-    private bool CanLink(Hex effect, Hex target) => _world.Sounds.ContainsKey(target) || _world.CanSweep(effect, target);
+    private bool CanLink(Hex source, Hex target) => IsCup(source) ? _world.CanPour(source, target) : _world.Sounds.ContainsKey(target) || _world.CanSweep(source, target);
 
     /// <summary>
     /// Links what is on a cell, or unlinks it. On a cell with both a filter and a sound, each press goes on to the next
@@ -263,6 +269,8 @@ public sealed class Editor
     /// </summary>
     private bool SwitchLink(Hex effect, Hex target)
     {
+        // Setting a link that is there already changes nothing.
+        if (IsCup(effect)) return _world.SetPouring(effect, target, true) || !_world.SetPouring(effect, target, false);
         bool sound = _world.Linked(effect, target), filter = _world.Sweeping(effect, target);
         (sound, filter) = (_world.Sounds.ContainsKey(target), _world.CanSweep(effect, target)) switch
         {
@@ -369,9 +377,8 @@ public sealed class Editor
         if (sel.Layer != Layer.Sound && (Blocked = _world.Engines.ContainsKey(to) || _world.Effects.ContainsKey(to))) return false;
         if (sel.Layer == Layer.Engine)
         {
-            if (!_world.Engines.TryGetValue(sel.At, out var tile)) return false;
-            _world.RemoveEngine(sel.At);
-            _world.SetEngine(to, tile);
+            if (!_world.Engines.ContainsKey(sel.At)) return false;
+            _world.MoveEngine(sel.At, to);
         }
         else if (sel.Layer == Layer.Sound)
         {

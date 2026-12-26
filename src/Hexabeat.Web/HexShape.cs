@@ -67,6 +67,11 @@ public static class HexShape
         })),
     };
 
+    /// <summary>What is in a cup: a wavy top with more than a cell's depth under it, to slide up and down behind the cell's outline.</summary>
+    public const string Liquid = "M-1 0Q-.75 -.08 -.5 0T0 0T.5 0T1 0V2H-1Z";
+    /// <summary>How far down the cell its top is when the cup is empty, and when it is full.</summary>
+    public const double LiquidEmpty = 1.02, LiquidFull = -.9;
+
     private const double BorderSize = .8, BorderSwing = .09;
 
     /// <summary>Teeth that climb outwards going clockwise, then drop straight back in.</summary>

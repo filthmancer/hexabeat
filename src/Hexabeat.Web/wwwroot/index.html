@@ -134,8 +134,32 @@
                     },
                 },
             };
-            /** effects: { points } for an envelope of [seconds, level] pairs, or { type, hertz, q, sweeps } for a filter,
-                each sweep the [seconds, cents] pairs its cutoff is moved by. All apply, one after the other. */
+            // Where cups have each filter's cutoff: a source that all of its notes follow, so those already sounding move
+            // too. In cents up from the frequency such a filter is given.
+            const cutoffs = new Map();
+            const along = (points, at) => {
+                const i = points.findIndex(p => p[0] > at);
+                if (i <= 0) return points.at(i)[1];
+                const [[t0, v0], [t1, v1]] = [points[i - 1], points[i]];
+                return v0 + (v1 - v0) * (at - t0) / (t1 - t0);
+            };
+            /** Moves a filter's cutoff from wherever it is at a time through [seconds, cents] points, in place of any it had still to come to. */
+            const cutoff = (id, at, points) => {
+                let it = cutoffs.get(id);
+                if (!it) {
+                    it = { source: ctx.createConstantSource(), points: [[0, points[0][1]]] };
+                    it.source.offset.value = points[0][1];
+                    it.source.offset.setValueAtTime(points[0][1], 0);
+                    it.source.start();
+                    cutoffs.set(id, it);
+                }
+                const { offset } = it.source, value = along(it.points, at);
+                offset.cancelScheduledValues(at);
+                it.points = [...it.points.filter(p => p[0] < at).slice(-4), [at, value], ...points];
+                for (const [t, cents] of [[at, value], ...points]) offset.linearRampToValueAtTime(cents, t);
+            };
+            /** effects: { points } for an envelope of [seconds, level] pairs, or { type, hertz, q, sweeps, moved } for a filter,
+                each sweep the [seconds, cents] pairs its cutoff is moved by, and moved the one of cutoffs it follows, if any. All apply, one after the other. */
             const play = (voice, frequency, seconds, at, effects, to = out) => {
                 const { peak, attack, hold = 0, make } = voices[voice], gain = ctx.createGain();
                 const envelopes = effects.filter(e => e.points);
@@ -151,6 +175,7 @@
                     gain.gain.exponentialRampToValueAtTime(.001, at + seconds);
                 }
                 let last = gain;
+                const following = [];
                 for (const effect of effects) {
                     let node;
                     if (effect.points) {
@@ -162,6 +187,11 @@
                         node.type = effect.type;
                         node.frequency.value = effect.hertz;
                         node.Q.value = effect.q;
+                        const it = cutoffs.get(effect.moved);
+                        if (it) {
+                            it.source.connect(node.detune);
+                            following.push([it.source, node.detune]);
+                        }
                         for (const sweep of effect.sweeps) {
                             // Several on the one setting add up.
                             const move = ctx.createConstantSource();
@@ -175,7 +205,10 @@
                     last = last.connect(node);
                 }
                 last.connect(to);
-                for (const source of make(frequency, at, gain)) {
+                const sources = make(frequency, at, gain);
+                // What a cutoff moves would otherwise be kept for good, long after the note.
+                if (following.length) sources[0].onended = () => { for (const [source, param] of following) source.disconnect(param); };
+                for (const source of sources) {
                     if (source.buffer) source.start(at, Math.random() * source.buffer.duration);
                     else source.start(at);
                     source.stop(at + seconds);
@@ -185,6 +218,7 @@
                 /** Seconds on the audio clock, or -1 while it is not running. */
                 now: () => ctx && ctx.state === "running" ? ctx.currentTime : -1,
                 play,
+                cutoff,
                 /** Plays a note now, cutting off the last one played this way, or long ones would pile up as a setting is changed. */
                 preview: (voice, frequency, seconds, effects) => {
                     previewed?.gain.setTargetAtTime(0, ctx.currentTime, .01);
@@ -325,7 +359,53 @@
                 }
                 if (jiggling.size) requestAnimationFrame(drawJiggles);
             };
+            // What moves with the cups: anything with data-cups, the cells of the cups it goes by, from its data-empty to its
+            // data-full by how full they are together. data-moves says what of it does.
+            const cups = new Map();
+            let pouring = false;
+            const fullness = (cup, now) => {
+                const t = now - cup.start;
+                return t < cup.rise ? cup.from + (cup.level - cup.from) * t / cup.rise
+                    : t < cup.seconds ? cup.level + (cup.end - cup.level) * (t - cup.rise) / (cup.seconds - cup.rise) : cup.end;
+            };
+            const moves = {
+                across: (el, v) => el.setAttribute("transform", `translate(${v.toFixed(3)} 0)`),
+                down: (el, v) => el.setAttribute("transform", `translate(0 ${v.toFixed(3)})`),
+                glow: (el, v) => { el.style.opacity = v.toFixed(3); },
+                height: (el, v) => {
+                    const foot = +el.dataset.base;
+                    el.setAttribute("d", el.dataset.shape.replace(/(-?[\d.]+) (-?[\d.]+)/g, (_, x, y) => x + " " + (foot + (y - foot) * v).toFixed(3)));
+                },
+            };
+            const drawCups = () => {
+                const now = performance.now() / 1000;
+                for (const el of document.querySelectorAll("[data-cups]")) {
+                    const { cups: ids, moves: how, empty, full } = el.dataset;
+                    const part = Math.min(1, ids.split(" ").reduce((sum, id) => sum + (cups.has(id) ? fullness(cups.get(id), now) : 0), 0) / 100);
+                    moves[how](el, +empty + (full - empty) * part);
+                }
+                return [...cups.values()].some(cup => now < cup.start + cup.seconds);
+            };
+            const keepPouring = () => {
+                pouring = drawCups();
+                if (pouring) requestAnimationFrame(keepPouring);
+            };
             return {
+                /** The cups there are, by cell, and how full each is, which counts for those not seen before. Draws them all. */
+                cups: levels => {
+                    for (const id of cups.keys()) if (!(id in levels)) cups.delete(id);
+                    for (const id in levels) if (!cups.has(id)) cups.set(id, { start: 0, rise: 0, seconds: 0, end: levels[id] });
+                    if (cups.size) drawCups();
+                },
+                /** A step for the cups: each comes up to its first level in a moment, then drains to its second by the end of the step. */
+                pour: (levels, rise, seconds, motion) => {
+                    const start = performance.now() / 1000, still = !motion || calm.matches;
+                    for (const [id, [level, end]] of Object.entries(levels)) {
+                        cups.set(id, still ? { start, rise: 0, seconds: 0, end: level }
+                            : { start, rise, seconds, level, end, from: cups.has(id) ? fullness(cups.get(id), start) : 0 });
+                    }
+                    if (!pouring) keepPouring();
+                },
                 /** A point of the page in a drawing's own units. */
                 pointIn: (id, x, y) => {
                     const p = new DOMPoint(x, y).matrixTransform($(id).getScreenCTM().inverse());

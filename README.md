@@ -17,13 +17,13 @@ Placing and editing work much as in Cloak and Adder's room editor:
   one that turns them a sixth clockwise.
 - **Direction nodes:** a selected emitter or arrow shows each of its directions as a yellow node on the next cell that way, or on its own
   side if the grid ends there. Drag a node to change that direction. Two that meet swap places.
-- **Linking:** a new effect goes straight on to linking: tap sounds, or drag over several, to link them, and again to unlink them. **Done**, or a tap on an empty
+- **Linking:** a new effect or cup goes straight on to linking: tap sounds (or for a cup, emitters and effects), or drag over several, to link them, and again to unlink them. **Done**, or a tap on an empty
   cell, ends it. The link button in the effect's popup starts it again. Dashed lines show the links, which follow when either end is moved.
 - **Graphs:** drag the points on an effect's graph, or use the numbers under it. A linked sound plays as you let go, to hear the change.
 - **Trash:** deletes the selected item, or with none selected clears every cell you tap or drag over.
 - **Cells:** the button above the trash enables and disables cells. Tap one to switch it, or drag to switch every cell you go over the same way as the first. Disabled cells only show, as outlines, while it is in use.
-- **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 6 pick the tools,
-  X the trash, E the tool that enables and disables cells. R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
+- **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 7 pick the tools,
+  X the trash, E the tool that enables and disables cells. R turns, L links an effect or cup, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
 - **Step:** the button beside play/pause takes one step, playing its sounds, and waits. While playing it pauses first.
 - **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
 - **Export:** **⋯** > **Export grid as JSON** downloads the grid, every item's settings, the tempo and the beat unit as a file.
@@ -45,6 +45,14 @@ The items:
 - **Kill** (engine): ends every signal that lands on it. A sound on the same cell still plays as it lands. Its **Rest** (0 to 32 beats, default 0) is how long it then
   stays inactive, dimmed, letting signals pass: with 4, it lets them pass on the 4 beats after a kill and kills again from the 5th. Signals that land together all die.
   Moving a kill wakes it.
+- **Cup** (engine): fills from 0 to 100% as signals land on it, by its **Fill** (1 to 100%, default 25) for each one, and drains by its **Decay** (0 to 100%, default 2)
+  evenly over every beat. The level shows as liquid in its cell. When full it either **Empties** over the next beat, or **Stays full** and just goes on draining.
+  Signals pass through it. Link it like an effect, to any number of emitters and effects. The lines brighten as it fills:
+  - An **emitter** sends a signal each time the cup becomes full, on that same step, and no longer goes off on its own beats.
+  - A **filter**'s cutoff moves with the level, between two points on its graph for an empty and a full cup. A marker and the curve show where it is now, and so does the
+    filter's icon. Notes already sounding move with it. An ADSR's sweep is added on top.
+  - An **ADSR** is lowered as a whole while the cup is less than full, down to its **Empty cup** level (default 20%). That makes notes quieter, or the sweep of a filter smaller. Each note goes by the level as it starts.
+  - Several cups on one effect add up, to no more than a full one. Several on an emitter each set it off.
 - **Tone** (sound): a steady tone at 440 Hz. Its **Wave** is a sine, with a curved border, or a saw, with a jagged one. It has a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
   and a **Length** of 1 to 32 beats (default 2), which is how long the note takes to die away. Like the emitters' beats, it is a whole number of the **Beat unit**. The border jiggles when a signal lands on it: a sine wobbles smoothly, a saw jumps about roughly.
 - **Drum** (sound): one of four, each with its own border: **Bass** a thick plain line, **Clap** pairs of short lines, **Snare** a tight zigzag and **Noise** loose strokes.

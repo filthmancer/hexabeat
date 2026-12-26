@@ -22,14 +22,15 @@
                 <div class="help" id="help">
                     <h2>How to play</h2>
                     <ul>
-                        <li>Emitters send signals across the grid, turning back at its sides and at disabled cells until their life runs out. Arrows send them another way, at random or in order. A kill ends them, and can rest after each one, letting signals pass. A signal landing on a sound plays it: a tone, or a drum, which can be a bass, clap, snare or noise.</li>
+                        <li>Emitters send signals across the grid, turning back at its sides and at disabled cells until their life runs out. Arrows send them another way, at random or in order. A kill ends them, and can rest after each one, letting signals pass. A cup fills with each signal that lands on it, and drains over time. A signal landing on a sound plays it: a tone, or a drum, which can be a bass, clap, snare or noise.</li>
                         <li>An effect changes the sounds you link to it: ADSR shapes how each note swells and fades, Filter cuts its highs or lows. Drag the points on its graph. The link button picks which sounds. Link an ADSR to a filter and it sweeps the cutoff.</li>
+                        <li>Link a cup to an emitter, and the emitter fires each time the cup is full, instead of on its beats. Link it to a filter, and the cutoff moves with the level in the cup, between two points on the filter's graph. Link it to an ADSR, and the notes grow louder as it fills.</li>
                         <li>Tap a tool, then a cell, or drag it there, to place one item. As you place it, drag to aim an emitter or arrow, or up and down to set a sound's pitch.</li>
                         <li>With no tool picked, tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions, or a sound up or down to change its pitch.</li>
                         <li>The button beside play moves everything on by one step, sounds and all, then waits.</li>
                         <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
                         <li>The button above the trash enables and disables cells: tap one, or drag over several.</li>
-                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 6 are the tools, X the trash, E enables or disables cells, R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
+                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 7 are the tools, X the trash, E enables or disables cells, R turns, L links an effect or cup, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
                     </ul>
                 </div>
             }
@@ -39,10 +40,15 @@
     <div class="stage">
         <svg id="board" viewBox="@HexShape.ViewBox(_world.Radius, _world.Rows)" class="@(_editor.Tool is CellTool || _toolDrag is { Moved: true, Tool: CellTool } ? "switching" : null)" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Hex grid"
              @onpointerdown="BoardDown" @onpointermove="BoardMove" @onpointerup="() => BoardUp(false)" @onpointercancel="() => BoardUp(true)">
+            <defs><clipPath id="in-cell"><polygon points="@CellPoints" /></clipPath></defs>
             @foreach (var cell in _world.Cells)
             {
                 <g @key="cell" transform="@HexShape.Translate(cell)" data-cell="@cell.Q,@cell.R" class="@OffClass(cell)">
                     <polygon points="@(_world.IsEnabled(cell) ? CellPoints : WholeCellPoints)" class="floor" />
+                    @if (_world.Engines.TryGetValue(cell, out var held) && held.Kind == EngineKind.Cup)
+                    {
+                        <g clip-path="url(#in-cell)"><path d="@HexShape.Liquid" class="liquid" data-cups="@Id(cell)" data-moves="down" data-empty="@Invariant(HexShape.LiquidEmpty)" data-full="@Invariant(HexShape.LiquidFull)" /></g>
+                    }
                     @if (_pulsing.Contains(cell) && _world.IsEnabled(cell))
                     {
                         <polygon @key="_shown.Step" points="@CellPoints" class="pulse" style="animation-duration: @(Invariant(StepSeconds))s" />
@@ -60,7 +66,7 @@
                     }
                     @if (_world.Effects.TryGetValue(cell, out var effect))
                     {
-                        <EffectIcon Tile="effect" />
+                        <EffectIcon Tile="effect" Cups="@CupsFor(cell)" />
                     }
                 </g>
             }
@@ -90,6 +96,17 @@
                 <g @key="sweep" class="link @(_editor.Selected is { Layer: Layer.Effect, At: var on } && (on == sweep.Envelope || on == sweep.Filter) ? "on" : null)">
                     <line x1="@Invariant(startX)" y1="@Invariant(startY)" x2="@Invariant(endX)" y2="@Invariant(endY)" />
                     <circle cx="@Invariant(HexShape.X(sweep.Filter))" cy="@Invariant(HexShape.Y(sweep.Filter))" r=".62" class="link-ring" />
+                </g>
+            }
+            @* From a cup to what it sets off or moves, brighter the fuller it is. *@
+            @foreach (var pour in _world.Pours)
+            {
+                var (startX, startY) = LinkStart(pour.Cup, pour.Target);
+                var (endX, endY) = LinkStart(pour.Target, pour.Cup);
+                bool on = _editor.Selected is { Layer: not Layer.Sound, At: var end } && (end == pour.Cup || end == pour.Target);
+                <g @key="pour" class="link pour" data-cups="@Id(pour.Cup)" data-moves="glow" data-empty="@(on ? ".5" : ".15")" data-full="1">
+                    <line x1="@Invariant(startX)" y1="@Invariant(startY)" x2="@Invariant(endX)" y2="@Invariant(endY)" />
+                    <circle cx="@Invariant(HexShape.X(pour.Target))" cy="@Invariant(HexShape.Y(pour.Target))" r=".62" class="link-ring" />
                 </g>
             }
             @* Round the whole cell for a sound, just the middle for an engine item, so it shows which of the two is selected. *@
@@ -130,9 +147,9 @@
 
         @if (_editor.Linking && _editor.Selected is { } source)
         {
-            int links = _world.Links.Count(l => l.Effect == source.At) + _world.Sweeps.Count(s => s.Envelope == source.At);
-            string what = _world.Effects.Keys.Any(e => _world.CanSweep(source.At, e)) ? "sounds or filters" : "sounds";
-            <div class="pop entity linking" id="settings" role="dialog" aria-label="Link sounds">
+            int links = _world.Links.Count(l => l.Effect == source.At) + _world.Sweeps.Count(s => s.Envelope == source.At) + _world.Pours.Count(p => p.Cup == source.At);
+            string what = source.Layer == Layer.Engine ? "emitters or effects" : _world.Effects.Keys.Any(e => _world.CanSweep(source.At, e)) ? "sounds or filters" : "sounds";
+            <div class="pop entity linking" id="settings" role="dialog" aria-label="Link">
                 <span>Tap or drag over @what to link them. <b>@links linked</b></span>
                 <button type="button" @onclick="_editor.ToggleLinking">Done</button>
             </div>
@@ -148,7 +165,7 @@
                         {
                             <button type="button" class="sq" @onclick="TurnSelected" aria-label="Turn clockwise" title="Turn clockwise"><Icon Name="turn" /></button>
                         }
-                        @if (shown.Layer == Layer.Effect)
+                        @if (_editor.Links(shown))
                         {
                             <button type="button" class="sq" id="link" @onclick="StartLinking" aria-label="Link" title="Link: pick what this changes"><Icon Name="link" /></button>
                         }
@@ -161,11 +178,11 @@
                     <div class="pop-body" @key="shown.Layer">
                         @if (shown.Layer == Layer.Engine)
                         {
-                            @EngineFields(_world.Engines[shown.At], t => _world.SetEngine(shown.At, t))
+                            @EngineFields(_world.Engines[shown.At], t => _world.SetEngine(shown.At, t), _world.CupsOn(shown.At).Any())
                         }
                         else if (shown.Layer == Layer.Effect)
                         {
-                            @EffectFields(_world.Effects[shown.At], t => _world.SetEffect(shown.At, t), PlayLinked, _world.Sweeps.Any(s => s.Filter == shown.At))
+                            @EffectFields(_world.Effects[shown.At], t => _world.SetEffect(shown.At, t), PlayLinked, _world.Sweeps.Any(s => s.Filter == shown.At), CupsFor(shown.At))
                         }
                         else
                         {
@@ -188,7 +205,7 @@
                     <div class="pop-body" @key="_editor.Tool">
                         @if (_editor.Tool is EngineTool e)
                         {
-                            @EngineFields(_editor.Brush(e.Kind), _editor.SetBrush)
+                            @EngineFields(_editor.Brush(e.Kind), _editor.SetBrush, false)
                         }
                         else if (_editor.Tool is SoundTool s)
                         {
@@ -196,7 +213,7 @@
                         }
                         else if (_editor.Tool is EffectTool)
                         {
-                            @EffectFields(_editor.EffectBrush, _editor.SetBrush, () => { }, false)
+                            @EffectFields(_editor.EffectBrush, _editor.SetBrush, () => { }, false, null)
                         }
                     </div>
                 }
@@ -331,9 +348,11 @@
     private IJSInProcessRuntime _js = null!;
     private DotNetObjectReference<BeatView>? _self;
     private Settings _settings = new();
-    private Frame _shown = new(-1, Array.Empty<Pulse>(), Array.Empty<Hit>(), new HashSet<Hex>());
+    private Frame _shown = new(-1, Array.Empty<Pulse>(), Array.Empty<Hit>(), new HashSet<Hex>(), new Dictionary<Hex, CupBeat>());
     private HashSet<Hex> _pulsing = new();
     private double _nextStepAt;
+    /// <summary>How full the cups are over the last step worked out, from when it starts to when it ends.</summary>
+    private (double At, double End, IReadOnlyDictionary<Hex, CupBeat> Cups) _cupBeat = (0, 0, new Dictionary<Hex, CupBeat>());
     /// <summary>The <see cref="World.Version"/> that is in storage.</summary>
     private int _savedVersion;
     private bool _playing = true;
@@ -370,6 +389,12 @@
     /// <summary>What a sound's border is drawn as, which app.css and its jiggle in index.html go by.</summary>
     private static string Look(SoundTile tile) => tile.Sound == Sound.Drum ? tile.Drum.ToString() : tile.Wave.ToString();
 
+    /// <summary>A cell as the page takes it.</summary>
+    private static string Id(Hex cell) => $"{cell.Q},{cell.R}";
+
+    /// <summary>The cups linked to what is on a cell, as the page takes them, or null for none.</summary>
+    private string? CupsFor(Hex cell) => string.Join(' ', _world.CupsOn(cell).Select(Id)) is { Length: > 0 } cups ? cups : null;
+
     private string NameOf(Selection s) => s.Layer switch
     {
         Layer.Engine => _world.Engines[s.At].Kind.ToString(),
@@ -394,11 +419,13 @@
 
     // ---------- Settings popups ----------
 
-    private RenderFragment EngineFields(EngineTile tile, Action<EngineTile> set) => tile.Kind switch
+    /// <param name="cupped">It is an emitter that goes off by a cup.</param>
+    private RenderFragment EngineFields(EngineTile tile, Action<EngineTile> set, bool cupped) => tile.Kind switch
     {
         EngineKind.Arrow => ArrowFields(tile, set),
         EngineKind.Kill => KillFields(tile, set),
-        _ => EmitterFields(tile, set),
+        EngineKind.Cup => CupFields(tile, set),
+        _ => EmitterFields(tile, set, cupped),
     };
 
     /// <summary>How it chooses, then a row for each direction: turn it, its share and weight or its place in the order, remove it.</summary>
@@ -436,7 +463,7 @@
         }
     };
 
-    private RenderFragment EmitterFields(EngineTile tile, Action<EngineTile> set) => __builder =>
+    private RenderFragment EmitterFields(EngineTile tile, Action<EngineTile> set, bool cupped) => __builder =>
     {
         <label>
             Direction
@@ -447,10 +474,26 @@
                 }
             </select>
         </label>
-        <NumberField Label="Every, beats" Value="tile.Every" Min="1" Max="EngineTile.MaxEvery" Changed="v => set(tile.WithEvery(v))" />
-        <NumberField Label="First beat" Value="tile.Offset" Shown="@((tile.Offset + 1).ToString())" Min="0" Max="tile.Every - 1" Changed="v => set(tile with { Offset = v })" />
+        @if (!cupped)
+        {
+            <NumberField Label="Every, beats" Value="tile.Every" Min="1" Max="EngineTile.MaxEvery" Changed="v => set(tile.WithEvery(v))" />
+            <NumberField Label="First beat" Value="tile.Offset" Shown="@((tile.Offset + 1).ToString())" Min="0" Max="tile.Every - 1" Changed="v => set(tile with { Offset = v })" />
+        }
         <NumberField Label="Life, steps" Value="tile.Life" Min="1" Max="EngineTile.MaxLife" Changed="v => set(tile with { Life = v })" />
-        <p class="hint">Emits on beats @string.Join(", ", Enumerable.Range(0, 4).Select(i => tile.Offset + i * tile.Every + 1))… A beat is 1/@_settings.BeatUnit.</p>
+        <p class="hint">@(cupped
+            ? "Fires each time a cup linked to it is full. Unlink it from the cup to fire on beats."
+            : $"Emits on beats {string.Join(", ", Enumerable.Range(0, 4).Select(i => tile.Offset + i * tile.Every + 1))}… A beat is 1/{_settings.BeatUnit}.")</p>
+    };
+
+    private RenderFragment CupFields(EngineTile tile, Action<EngineTile> set) => __builder =>
+    {
+        <NumberField Label="Fill, %" Value="tile.Fill" Min="1" Max="EngineTile.FullCup" Changed="v => set(tile with { Fill = v })" />
+        <NumberField Label="Decay, %" Value="tile.Decay" Min="0" Max="EngineTile.FullCup" Changed="v => set(tile with { Decay = v })" />
+        <div class="switch" role="group" aria-label="When it is full">
+            <button type="button" aria-pressed="@Bool(!tile.StaysFull)" @onclick="() => set(tile with { StaysFull = false })">Empties</button>
+            <button type="button" aria-pressed="@Bool(tile.StaysFull)" @onclick="() => set(tile with { StaysFull = true })">Stays full</button>
+        </div>
+        <p class="hint">Each signal fills it by @tile.Fill%, and it drains @tile.Decay% a beat of 1/@_settings.BeatUnit. @(tile.StaysFull ? "Once full, it goes on draining like that." : "Once full, it empties over one beat.")</p>
     };
 
     private RenderFragment KillFields(EngineTile tile, Action<EngineTile> set) => __builder =>
@@ -493,7 +536,8 @@
 
     /// <param name="hear">Plays something it changes, once a setting has settled.</param>
     /// <param name="swept">It is a filter with an ADSR linked to it, so how far that moves it can be set.</param>
-    private RenderFragment EffectFields(EffectTile tile, Action<EffectTile> set, Action hear, bool swept) => __builder =>
+    /// <param name="cups">The cups linked to it, from <see cref="CupsFor"/>, so what they move it from or to can be set.</param>
+    private RenderFragment EffectFields(EffectTile tile, Action<EffectTile> set, Action hear, bool swept, string? cups) => __builder =>
     {
         void SetAndHearIt(EffectTile t)
         {
@@ -507,13 +551,18 @@
             <button type="button" aria-pressed="@Bool(tile.Kind == EffectKind.Adsr)" @onclick="() => SetAndHearIt(tile with { Kind = EffectKind.Adsr })">ADSR</button>
             <button type="button" aria-pressed="@Bool(tile.Kind == EffectKind.Filter)" @onclick="() => SetAndHearIt(tile with { Kind = EffectKind.Filter })">Filter</button>
         </div>
-        <EffectGraph Tile="tile" Swept="swept" Changed="set" Dropped="hear" />
+        <EffectGraph Tile="tile" Swept="swept" Cups="@cups" Changed="set" Dropped="hear" />
         @if (tile is { Kind: EffectKind.Adsr, Envelope: var env })
         {
             <NumberField Label="Attack, ms" Value="env.Attack" Shown="@Ms(env.Attack)" Min="0" Max="Envelope.MaxTime" Changed="v => SetEnvelope(env with { Attack = v })" />
             <NumberField Label="Decay, ms" Value="env.Decay" Shown="@Ms(env.Decay)" Min="0" Max="Envelope.MaxTime" Changed="v => SetEnvelope(env with { Decay = v })" />
             <NumberField Label="Sustain, %" Value="env.Sustain" Shown="@Invariant(100 * env.SustainLevel)" Min="0" Max="Envelope.MaxSustain" Changed="v => SetEnvelope(env with { Sustain = v })" />
             <NumberField Label="Release, ms" Value="env.Release" Shown="@Ms(env.Release)" Min="0" Max="Envelope.MaxTime" Changed="v => SetEnvelope(env with { Release = v })" />
+            @if (cups is not null)
+            {
+                <NumberField Label="Empty cup, %" Value="env.Empty" Shown="@Invariant(100 * env.EmptyLevel)" Min="0" Max="Envelope.MaxSustain" Changed="v => SetEnvelope(env with { Empty = v })" />
+                <p class="hint">How loud notes are while the cup is empty. They are at full height when it is full.</p>
+            }
         }
         else
         {
@@ -526,7 +575,11 @@
                     <option value="@FilterType.BandPass">A band between</option>
                 </select>
             </label>
-            <NumberField Label="Cutoff, Hz" Value="filter.Cutoff" Shown="@Math.Round(filter.Hertz).ToString()" Min="0" Max="Filter.MaxCutoff" Changed="v => SetFilter(filter with { Cutoff = v })" />
+            <NumberField Label="@(cups is null ? "Cutoff, Hz" : "Empty cup, Hz")" Value="filter.Cutoff" Shown="@Math.Round(filter.Hertz).ToString()" Min="0" Max="Filter.MaxCutoff" Changed="v => SetFilter(filter with { Cutoff = v })" />
+            @if (cups is not null)
+            {
+                <NumberField Label="Full cup, Hz" Value="filter.Full" Shown="@Math.Round(Filter.HertzAt(filter.Full)).ToString()" Min="0" Max="Filter.MaxCutoff" Changed="v => SetFilter(filter with { Full = v })" />
+            }
             <NumberField Label="Resonance" Value="filter.Resonance" Min="0" Max="Filter.MaxResonance" Changed="v => SetFilter(filter with { Resonance = v })" />
             @if (swept)
             {
@@ -548,7 +601,8 @@
 
     private void StartLinking()
     {
-        if (_editor.Linking || (_editor.Selected is { } effect && _editor.HasTargets(effect.At))) _editor.ToggleLinking();
+        if (_editor.Linking || (_editor.Selected is { } source && _editor.HasTargets(source.At))) _editor.ToggleLinking();
+        else if (_editor.Selected is { Layer: Layer.Engine }) _ = Toast("Place an emitter or effect first, then link it to this cup.");
         else _ = Toast("Place a sound first, then link it to this effect.");
     }
 
@@ -565,7 +619,9 @@
 
     private void PlayNow(SoundTile tile, IReadOnlyList<AppliedEffect> effects)
     {
-        if (_js.Invoke<double>("hexabeat.now") >= 0) _js.InvokeVoid("hexabeat.preview", Voice(tile), tile.Frequency, Seconds(tile), ForAudio(effects, tile));
+        if (_js.Invoke<double>("hexabeat.now") is not (>= 0 and var now)) return;
+        PourAudio(now);
+        _js.InvokeVoid("hexabeat.preview", Voice(tile), tile.Frequency, Seconds(tile), ForAudio(effects, tile));
     }
 
     /// <summary>The pitch keys: the selected sound, or what the held sound tool places.</summary>
@@ -828,7 +884,7 @@
             case ".": StepOnce(); break;
             case "r": TurnSelected(); break;
             case "c": CopySelected(); break;
-            case "l": if (ShowsSelected is { Layer: Layer.Effect }) StartLinking(); break;
+            case "l": if (ShowsSelected is { } item && _editor.Links(item)) StartLinking(); break;
             case "+" or "=": StepPitch(1); break;
             case "-": StepPitch(-1); break;
             case "e": _editor.Pick(new CellTool()); break;
@@ -912,7 +968,10 @@
     protected override void OnAfterRender(bool firstRender)
     {
         // Every change to the grid is followed by a render, so this catches them all.
+        if (_world.Version != _savedVersion && _world.Pours.Count > 0 && _js.Invoke<double>("hexabeat.now") is >= 0 and var now) PourAudio(now);
         SaveGrid();
+        // Whatever moves with a cup has to be put where it belongs once it is drawn.
+        _js.InvokeVoid("hexabeatUi.cups", _world.Engines.Where(e => e.Value.Kind == EngineKind.Cup).ToDictionary(e => Id(e.Key), e => _world.LevelOf(e.Key)));
         // It stays put while its item is dragged, and catches up when that is let go.
         if (_editor.Moving) return;
         object? what = _editor.Linking ? "linking" : ShowsSelected is { } sel ? (sel, _editor.SettingsOpen, WaysOf(sel), KindOf(sel)) : ShowsBrush ? (_editor.Tool, _editor.BrushOpen) : null;
@@ -969,22 +1028,60 @@
     private void Advance()
     {
         var frame = _world.Advance();
+        _cupBeat = (_nextStepAt, _nextStepAt + StepSeconds, frame.Cups);
+        PourAudio(_nextStepAt);
         foreach (var hit in frame.Hits) _js.InvokeVoid("hexabeat.play", Voice(hit.Tile), hit.Tile.Frequency, Seconds(hit.Tile), _nextStepAt, ForAudio(hit.Effects, hit.Tile));
         _ahead.Enqueue((_nextStepAt, frame));
         _nextStepAt += StepSeconds;
     }
 
-    /// <summary>Effects as index.html takes them: an envelope as its points, a filter as its settings and the points of what sweeps it.</summary>
+    /// <summary>How long a cup takes to come up to where a signal brings it.</summary>
+    private double RiseSeconds => Math.Min(.08, StepSeconds / 2);
+
+    /// <summary>
+    /// Moves the cutoff of each filter with a cup, from a time in the last step worked out or after it, to the end of that step.
+    /// Notes already sounding go with it.
+    /// </summary>
+    private void PourAudio(double from)
+    {
+        const double soon = .03;
+        var (at, end, beats) = _cupBeat;
+        double risen = Math.Min(at + RiseSeconds, end);
+        double LevelAt(Hex cup, double time)
+        {
+            // One put down since is not in it.
+            if (!beats.TryGetValue(cup, out var beat)) return _world.LevelOf(cup);
+            return time >= end ? beat.End : time <= risen ? beat.Level : beat.Level + (beat.End - beat.Level) * (time - risen) / (end - risen);
+        }
+        var times = new[] { Math.Max(risen, from + soon), end }.Where(t => t <= end).DefaultIfEmpty(from + soon).Distinct().ToArray();
+        foreach (var (cell, tile) in _world.Effects)
+        {
+            if (tile.Kind != EffectKind.Filter) continue;
+            var cups = _world.CupsOn(cell).ToArray();
+            if (cups.Length == 0) continue;
+            _js.InvokeVoid("hexabeat.cutoff", Id(cell), from, times.Select(t =>
+                new[] { t, 100 * tile.Filter.CutoffAt(Math.Min(1, cups.Sum(c => LevelAt(c, t)) / EngineTile.FullCup)) }));
+        }
+    }
+
+    /// <summary>Effects as index.html takes them: an envelope as its points, a filter as its settings, the points of what sweeps it, and its cell if cups move it, which <see cref="PourAudio"/> does.</summary>
     private object[] ForAudio(IReadOnlyList<AppliedEffect> effects, SoundTile tile)
     {
         IEnumerable<double[]> Points(Envelope e, double full) => e.Points(Seconds(tile)).Select(p => new[] { p.At, p.Level * full });
         return effects.Select(e => e.Tile is { Kind: EffectKind.Adsr, Envelope: var envelope }
-            ? (object)new { points = Points(envelope, 1) }
-            : FilterForAudio(e.Tile.Filter, e.Sweeps.Select(s => Points(s, 100.0 * (e.Tile.Filter.SweptCutoff - e.Tile.Filter.Cutoff))))).ToArray();
+            ? (object)new { points = Points(envelope, e.Height) }
+            : FilterForAudio(e, e.Sweeps.Select(s => Points(s.Envelope, s.Height * 100.0 * (e.Tile.Filter.SweptCutoff - e.Tile.Filter.Cutoff))))).ToArray();
     }
 
-    private static object FilterForAudio(Filter f, IEnumerable<IEnumerable<double[]>> sweeps) =>
-        new { type = f.Type.ToString().ToLowerInvariant(), hertz = f.Hertz, q = f.Type == FilterType.BandPass ? f.Ratio : f.Resonance, sweeps };
+    private static object FilterForAudio(AppliedEffect e, IEnumerable<IEnumerable<double[]>> sweeps)
+    {
+        var f = e.Tile.Filter;
+        return new
+        {
+            type = f.Type.ToString().ToLowerInvariant(), hertz = e.Cupped ? Filter.LowestHertz : f.Hertz,
+            q = f.Type == FilterType.BandPass ? f.Ratio : f.Resonance, sweeps, moved = e.Cupped ? Id(e.At) : null,
+        };
+    }
 
     private double Seconds(SoundTile tile) => tile.Length * StepSeconds;
 
@@ -1010,6 +1107,10 @@
         _pulsing = frame.Pulses.Select(p => p.At).ToHashSet();
         // Forget cells whose sound has gone, or the next one put there would flash.
         foreach (var cell in _lastHit.Keys.Where(c => !_world.Sounds.ContainsKey(c)).ToList()) _lastHit.Remove(cell);
+        if (frame.Cups.Count > 0)
+        {
+            _js.InvokeVoid("hexabeatUi.pour", frame.Cups.ToDictionary(c => Id(c.Key), c => new[] { c.Value.Level, c.Value.End }), RiseSeconds, StepSeconds, _settings.Motion);
+        }
         foreach (var hit in frame.Hits)
         {
             _lastHit[hit.At] = frame.Step;

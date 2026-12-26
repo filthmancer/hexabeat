@@ -1,6 +1,27 @@
-@* An effect's own graph, drawn round the origin to sit in the middle of a cell. *@
-<path d="@EffectCurve.IconPath(Tile)" class="effect-line" />
+@* An effect's own graph, drawn round the origin to sit in the middle of a cell. With cups linked to it, it moves as they
+   fill and drain, which the page draws (hexabeatUi.pour). *@
+@if (Cups is null)
+{
+    <path d="@EffectCurve.IconPath(Tile)" class="effect-line" />
+}
+else if (Tile.Kind == EffectKind.Filter)
+{
+    @* Its own drawing, to cut the curve off at the sides. *@
+    <svg x="-.48" y="-.4" width=".96" height=".8" viewBox="-.48 -.4 .96 .8">
+        <path d="@EffectCurve.IconSliding(Tile.Filter)" class="effect-line" data-cups="@Cups" data-moves="across"
+              data-empty="@S(EffectCurve.IconSlide(Tile.Filter.Cutoff))" data-full="@S(EffectCurve.IconSlide(Tile.Filter.Full))" />
+    </svg>
+}
+else
+{
+    <path class="effect-line" data-cups="@Cups" data-moves="height" data-shape="@EffectCurve.IconPath(Tile)" data-base="@S(EffectCurve.IconBase)"
+          data-empty="@S(Tile.Envelope.EmptyLevel)" data-full="1" />
+}
 
 @code {
     [Parameter, EditorRequired] public EffectTile Tile { get; set; } = null!;
+    /// <summary>The cells of the cups linked to it, as the page takes them, or null for none.</summary>
+    [Parameter] public string? Cups { get; set; }
+
+    private static string S(double d) => FormattableString.Invariant($"{d:0.####}");
 }
