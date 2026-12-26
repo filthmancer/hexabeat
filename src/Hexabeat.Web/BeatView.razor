@@ -22,12 +22,12 @@
                 <div class="help" id="help">
                     <h2>How to play</h2>
                     <ul>
-                        <li>Emitters send signals across the grid, turning back at its sides and at disabled cells until their life runs out. Arrows send them another way, at random or in order. A kill ends them, and can rest after each one, letting signals pass. A cup fills with each signal that lands on it, and drains over time. A signal landing on a sound plays it: a tone, or a drum, which can be a bass, clap, snare or noise.</li>
+                        <li>Emitters send signals across the grid, turning back at its sides and at disabled cells until their life runs out. Each has its own beat unit, which is the speed it and its signals go at. Arrows send them another way, at random or in order. A kill ends them, and can rest after each one, letting signals pass. A cup fills with each signal that lands on it, and drains over time. A signal landing on a sound plays it: a tone, or a drum, which can be a bass, clap, snare or noise.</li>
                         <li>An effect changes the sounds you link to it: ADSR shapes how each note swells and fades, Filter cuts its highs or lows. Drag the points on its graph. The link button picks which sounds. Link an ADSR to a filter and it sweeps the cutoff.</li>
                         <li>Link a cup to an emitter, and the emitter fires each time the cup is full, instead of on its beats. Link it to a filter, and the cutoff moves with the level in the cup, between two points on the filter's graph. Link it to an ADSR, and the notes grow louder as it fills.</li>
                         <li>Tap a tool, then a cell, or drag it there, to place one item. As you place it, drag to aim an emitter or arrow, or up and down to set a sound's pitch.</li>
                         <li>With no tool picked, tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions, or a sound up or down to change its pitch.</li>
-                        <li>The button beside play moves everything on by one step, sounds and all, then waits.</li>
+                        <li>The button beside play moves everything on by one beat of 1/8, sounds and all, then waits.</li>
                         <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
                         <li>The button above the trash enables and disables cells: tap one, or drag over several.</li>
                         <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 7 are the tools, X the trash, E enables or disables cells, R turns, L links an effect or cup, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
@@ -49,9 +49,9 @@
                     {
                         <g clip-path="url(#in-cell)"><path d="@HexShape.Liquid" class="liquid" data-cups="@Id(cell)" data-moves="down" data-empty="@Invariant(HexShape.LiquidEmpty)" data-full="@Invariant(HexShape.LiquidFull)" /></g>
                     }
-                    @if (_pulsing.Contains(cell) && _world.IsEnabled(cell))
+                    @if (_pulsing.TryGetValue(cell, out var pulse) && _world.IsEnabled(cell))
                     {
-                        <polygon @key="_shown.Step" points="@CellPoints" class="pulse" style="animation-duration: @(Invariant(StepSeconds))s" />
+                        <polygon @key="pulse.Landed" points="@CellPoints" class="pulse" style="animation-duration: @(Invariant(pulse.BeatSteps * StepSeconds))s" />
                     }
                     @if (_world.Sounds.TryGetValue(cell, out var sound))
                     {
@@ -255,7 +255,7 @@
             }
         </div>
         <div class="dock-box dock-play">
-            <span class="dock-name">Beat @(Math.Max(0, _shown.Step) + 1)</span>
+            <span class="dock-name">Beat @(Math.Max(0, _shown.Step) / World.StepsPerBeat + 1)</span>
             <button type="button" class="sq play" @onclick="TogglePlay" aria-label="@(_playing ? "Pause" : "Play")">
                 <Icon Name="@(_playing ? "pause" : "play")" />
             </button>
@@ -282,13 +282,11 @@
     private sealed class Settings
     {
         public const int MinBpm = 40, MaxBpm = 240, VolumeStep = 5;
-        /// <summary>Quarter notes a minute, whatever the beat unit.</summary>
+        /// <summary>Quarter notes a minute.</summary>
         public int Bpm { get; set; } = 120;
-        public const int MinBeatPower = 2, MaxBeatPower = 4;
-        /// <summary>The note a beat is, as the power of two under the line in a time signature: 3 for the 8 in 4/8.</summary>
-        public int BeatPower { get; set; } = 3;
-        [System.Text.Json.Serialization.JsonIgnore]
-        public int BeatUnit => 1 << BeatPower;
+        /// <summary>Only in older settings, from before each emitter had its own beat unit: the one for the whole grid, as a power of two.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public int? BeatPower { get; set; }
         /// <summary>Percent.</summary>
         public int Volume { get; set; } = 100;
         /// <summary>Off, signals and sounds show on their cells without fading.</summary>
@@ -349,15 +347,18 @@
     private DotNetObjectReference<BeatView>? _self;
     private Settings _settings = new();
     private Frame _shown = new(-1, Array.Empty<Pulse>(), Array.Empty<Hit>(), new HashSet<Hex>(), new Dictionary<Hex, CupBeat>());
-    private HashSet<Hex> _pulsing = new();
+    /// <summary>The signal to show on each cell that has any: the last to land.</summary>
+    private Dictionary<Hex, Pulse> _pulsing = new();
     private double _nextStepAt;
     /// <summary>How full the cups are over the last step worked out, from when it starts to when it ends.</summary>
     private (double At, double End, IReadOnlyDictionary<Hex, CupBeat> Cups) _cupBeat = (0, 0, new Dictionary<Hex, CupBeat>());
     /// <summary>The <see cref="World.Version"/> that is in storage.</summary>
     private int _savedVersion;
+    /// <summary>The beat unit that a grid saved without any was played at.</summary>
+    private int _oldBeatUnit = World.BeatUnit;
     private bool _playing = true;
-    /// <summary>One step to take while paused. It waits here if the audio clock is not running yet.</summary>
-    private bool _stepDue;
+    /// <summary>Single beats still to take while paused. They wait here while one is under way, or if the audio clock is not running yet.</summary>
+    private int _beatsDue;
     private bool _menuOpen, _helpOpen, _toolsHidden, _pressing, _skipRender;
     private ToolDrag? _toolDrag;
     private PitchDrag? _pitchDrag;
@@ -367,7 +368,7 @@
     /// <summary>What the settings popup was last placed for, so it is only measured again when that changes.</summary>
     private object? _placedFor;
 
-    private double StepSeconds => 60.0 / _settings.Bpm * 4 / _settings.BeatUnit;
+    private double StepSeconds => 60.0 / _settings.Bpm * 4 / World.StepUnit;
     private bool ToolsShown => !_toolsHidden || _editor.Tool is not null;
     /// <summary>The selection, when its popup shows: not under a held tool, whose own settings show instead.</summary>
     private Selection? ShowsSelected => _editor.Tool is null ? _editor.Selected : null;
@@ -479,10 +480,12 @@
             <NumberField Label="Every, beats" Value="tile.Every" Min="1" Max="EngineTile.MaxEvery" Changed="v => set(tile.WithEvery(v))" />
             <NumberField Label="First beat" Value="tile.Offset" Shown="@((tile.Offset + 1).ToString())" Min="0" Max="tile.Every - 1" Changed="v => set(tile with { Offset = v })" />
         }
+        <NumberField Label="Beat unit" Value="Array.IndexOf(EngineTile.BeatUnits, tile.BeatUnit)" Shown="@($"1/{tile.BeatUnit}")" Min="0" Max="EngineTile.BeatUnits.Length - 1"
+                     Changed="v => set(tile with { BeatUnit = EngineTile.BeatUnits[v] })" />
         <NumberField Label="Life, steps" Value="tile.Life" Min="1" Max="EngineTile.MaxLife" Changed="v => set(tile with { Life = v })" />
         <p class="hint">@(cupped
-            ? "Fires each time a cup linked to it is full. Unlink it from the cup to fire on beats."
-            : $"Emits on beats {string.Join(", ", Enumerable.Range(0, 4).Select(i => tile.Offset + i * tile.Every + 1))}… A beat is 1/{_settings.BeatUnit}.")</p>
+            ? $"Fires each time a cup linked to it is full. Unlink it from the cup to fire on beats. Its signals move one cell every 1/{tile.BeatUnit}."
+            : $"Emits on beats {string.Join(", ", Enumerable.Range(0, 4).Select(i => tile.Offset + i * tile.Every + 1))}… A beat is 1/{tile.BeatUnit}, and its signals move one cell each beat.")</p>
     };
 
     private RenderFragment CupFields(EngineTile tile, Action<EngineTile> set) => __builder =>
@@ -493,7 +496,7 @@
             <button type="button" aria-pressed="@Bool(!tile.StaysFull)" @onclick="() => set(tile with { StaysFull = false })">Empties</button>
             <button type="button" aria-pressed="@Bool(tile.StaysFull)" @onclick="() => set(tile with { StaysFull = true })">Stays full</button>
         </div>
-        <p class="hint">Each signal fills it by @tile.Fill%, and it drains @tile.Decay% a beat of 1/@_settings.BeatUnit. @(tile.StaysFull ? "Once full, it goes on draining like that." : "Once full, it empties over one beat.")</p>
+        <p class="hint">Each signal fills it by @tile.Fill%, and it drains @tile.Decay% a beat of 1/@World.BeatUnit. @(tile.StaysFull ? "Once full, it goes on draining like that." : "Once full, it empties over one beat.")</p>
     };
 
     private RenderFragment KillFields(EngineTile tile, Action<EngineTile> set) => __builder =>
@@ -501,7 +504,7 @@
         <NumberField Label="Rest, beats" Value="tile.Rest" Min="0" Max="EngineTile.MaxRest" Changed="v => set(tile with { Rest = v })" />
         <p class="hint">@(tile.Rest == 0
             ? "Kills every signal that lands on it. With a rest, it lets signals pass for that long after each kill."
-            : $"After a kill, lets signals pass for {tile.Rest} {(tile.Rest == 1 ? "beat" : "beats")} of 1/{_settings.BeatUnit}.")</p>
+            : $"After a kill, lets signals pass for {tile.Rest} {(tile.Rest == 1 ? "beat" : "beats")} of 1/{World.BeatUnit}.")</p>
     };
 
     private RenderFragment SoundFields(SoundTile tile, Action<SoundTile> set) => __builder =>
@@ -531,7 +534,7 @@
                      Changed="v => SetAndHear(tile with { Pitch = v }, set)" />
         <NumberField Label="Length" Value="tile.Length" Min="1" Max="SoundTile.MaxLength"
                      Changed="v => SetAndHear(tile with { Length = v }, set)" />
-        <p class="hint">@(tile.Sound == Sound.Tone ? $"Plays {tile.Note}. " : null)Pitch is in semitones, length in beats of 1/@_settings.BeatUnit.</p>
+        <p class="hint">@(tile.Sound == Sound.Tone ? $"Plays {tile.Note}. " : null)Pitch is in semitones, length in beats of 1/@World.BeatUnit.</p>
     };
 
     /// <param name="hear">Plays something it changes, once a setting has settled.</param>
@@ -668,8 +671,7 @@
     {
         <div class="menu-list" role="dialog" aria-label="Settings">
             @* Settings change in place and the menu stays open. *@
-            @MenuSection("Timing", @<text><NumberField Label="Tempo, bpm" Value="_settings.Bpm" Min="Settings.MinBpm" Max="Settings.MaxBpm" Changed="v => { _settings.Bpm = v; SaveSettings(); }" />
-                <NumberField Label="Beat unit" Value="_settings.BeatPower" Shown="@($"1/{_settings.BeatUnit}")" Min="Settings.MinBeatPower" Max="Settings.MaxBeatPower" Changed="v => { _settings.BeatPower = v; SaveSettings(); }" /></text>)
+            @MenuSection("Timing", @<NumberField Label="Tempo, bpm" Value="_settings.Bpm" Min="Settings.MinBpm" Max="Settings.MaxBpm" Changed="v => { _settings.Bpm = v; SaveSettings(); }" />)
             @MenuSection("Audio", @<NumberField Label="Volume, %" Value="_settings.Volume / Settings.VolumeStep" Shown="@_settings.Volume.ToString()" Min="0" Max="100 / Settings.VolumeStep"
                                                 Changed="v => { _settings.Volume = v * Settings.VolumeStep; SaveSettings(); }" />)
             @MenuSection("Display", @<button type="button" role="switch" aria-checked="@Bool(_settings.Motion)" @onclick="() => { _settings.Motion = !_settings.Motion; SaveSettings(); }">Motion: @(_settings.Motion ? "On" : "Off")</button>)
@@ -702,7 +704,7 @@
             if (_js.Invoke<string?>("localStorage.getItem", SettingsKey) is { } json && JsonSerializer.Deserialize<Settings>(json) is { } saved)
             {
                 _settings.Bpm = Math.Clamp(saved.Bpm, Settings.MinBpm, Settings.MaxBpm);
-                _settings.BeatPower = Math.Clamp(saved.BeatPower, Settings.MinBeatPower, Settings.MaxBeatPower);
+                if (saved.BeatPower is { } power) _oldBeatUnit = 1 << Math.Clamp(power, 2, 4);
                 _settings.Volume = Math.Clamp(saved.Volume, 0, 100);
                 _settings.Motion = saved.Motion;
             }
@@ -721,16 +723,16 @@
 
     /// <summary>Downloads the grid as a file, named by the time so one export does not replace another.</summary>
     private void ExportGrid() => _js.InvokeVoid("hexabeatUi.download", $"hexabeat-{DateTime.Now:yyyy-MM-dd-HHmmss}.json",
-        GridSave.Export(_world, _settings.Bpm, _settings.BeatUnit));
+        GridSave.Export(_world, _settings.Bpm));
 
     private void LoadGrid()
     {
         try
         {
-            if (_js.Invoke<string?>("localStorage.getItem", GridKey) is { } json) GridSave.Read(_world, json, _settings.BeatUnit);
+            if (_js.Invoke<string?>("localStorage.getItem", GridKey) is { } json) GridSave.Read(_world, json, _oldBeatUnit);
         }
         catch (JSException) { }
-        // Not counted as saved, so an older save is kept in today's form before the beat unit it was read with can change.
+        // Not counted as saved, so an older save is kept in today's form before the settings, which may hold its beat unit, are saved without it.
     }
 
     // ---------- Tools ----------
@@ -1002,15 +1004,16 @@
         double now = _js.Invoke<double>("hexabeat.now");
         if (now < 0) return;
 
-        if (_playing)
+        // Pausing, and a single step, go on to the end of the beat.
+        if (_playing || _world.MidBeat)
         {
             // After a pause, or a spell with the tab asleep, carry on from here rather than rush to catch up.
             if (_nextStepAt < now) _nextStepAt = now + .02;
-            while (_nextStepAt < now + LookaheadSeconds) Advance();
+            while (_nextStepAt < now + LookaheadSeconds && (_playing || _world.MidBeat)) Advance();
         }
-        else if (_stepDue)
+        else if (_beatsDue > 0)
         {
-            _stepDue = false;
+            _beatsDue--;
             _nextStepAt = Math.Max(_nextStepAt, now);
             Advance();
         }
@@ -1018,8 +1021,7 @@
         bool changed = false;
         while (_ahead.TryPeek(out var next) && next.At <= now)
         {
-            Show(_ahead.Dequeue().Frame);
-            changed = true;
+            changed |= Show(_ahead.Dequeue().Frame);
         }
         if (changed) StateHasChanged();
     }
@@ -1051,7 +1053,8 @@
         {
             // One put down since is not in it.
             if (!beats.TryGetValue(cup, out var beat)) return _world.LevelOf(cup);
-            return time >= end ? beat.End : time <= risen ? beat.Level : beat.Level + (beat.End - beat.Level) * (time - risen) / (end - risen);
+            double from = beat.Filled ? risen : at;
+            return time >= end ? beat.End : time <= from ? beat.Level : beat.Level + (beat.End - beat.Level) * (time - from) / (end - from);
         }
         var times = new[] { Math.Max(risen, from + soon), end }.Where(t => t <= end).DefaultIfEmpty(from + soon).Distinct().ToArray();
         foreach (var (cell, tile) in _world.Effects)
@@ -1083,39 +1086,43 @@
         };
     }
 
-    private double Seconds(SoundTile tile) => tile.Length * StepSeconds;
+    private double Seconds(SoundTile tile) => tile.Length * World.StepsPerBeat * StepSeconds;
 
     private void TogglePlay()
     {
         _playing = !_playing;
-        _stepDue = false;
+        _beatsDue = 0;
     }
 
-    /// <summary>Pauses, if playing, and takes one step.</summary>
+    /// <summary>Pauses, if playing, and takes one beat.</summary>
     private void StepOnce()
     {
         // Paused, it comes at once. While playing, it comes in time after the last one.
         if (!_playing && _ahead.Count == 0) _nextStepAt = 0;
         _playing = false;
-        _stepDue = true;
+        _beatsDue++;
         Tick();
     }
 
-    private void Show(Frame frame)
+    /// <summary>Shows a step. Returns whether the page has to be drawn again for it, which it often does not between beats.</summary>
+    private bool Show(Frame frame)
     {
+        bool changed = frame.Step % World.StepsPerBeat == 0 || frame.Pulses.Any(p => p.Landed == frame.Step)
+            || frame.Pulses.Count != _shown.Pulses.Count || !frame.Resting.SetEquals(_shown.Resting);
         _shown = frame;
-        _pulsing = frame.Pulses.Select(p => p.At).ToHashSet();
+        _pulsing = frame.Pulses.OrderByDescending(p => p.Landed).ThenByDescending(p => p.BeatSteps).DistinctBy(p => p.At).ToDictionary(p => p.At);
         // Forget cells whose sound has gone, or the next one put there would flash.
         foreach (var cell in _lastHit.Keys.Where(c => !_world.Sounds.ContainsKey(c)).ToList()) _lastHit.Remove(cell);
         if (frame.Cups.Count > 0)
         {
-            _js.InvokeVoid("hexabeatUi.pour", frame.Cups.ToDictionary(c => Id(c.Key), c => new[] { c.Value.Level, c.Value.End }), RiseSeconds, StepSeconds, _settings.Motion);
+            _js.InvokeVoid("hexabeatUi.pour", frame.Cups.ToDictionary(c => Id(c.Key), c => new[] { c.Value.Level, c.Value.End, c.Value.Filled ? 1 : 0 }), RiseSeconds, StepSeconds, _settings.Motion);
         }
         foreach (var hit in frame.Hits)
         {
             _lastHit[hit.At] = frame.Step;
             if (_settings.Motion) _js.InvokeVoid("hexabeatUi.jiggle", $"{hit.At.Q},{hit.At.R}");
         }
+        return changed;
     }
 
     public void Dispose()

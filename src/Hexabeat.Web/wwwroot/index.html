@@ -397,12 +397,12 @@
                     for (const id in levels) if (!cups.has(id)) cups.set(id, { start: 0, rise: 0, seconds: 0, end: levels[id] });
                     if (cups.size) drawCups();
                 },
-                /** A step for the cups: each comes up to its first level in a moment, then drains to its second by the end of the step. */
+                /** A step for the cups: each comes up to its first level in a moment, if it was just filled, then drains to its second by the end of the step. */
                 pour: (levels, rise, seconds, motion) => {
                     const start = performance.now() / 1000, still = !motion || calm.matches;
-                    for (const [id, [level, end]] of Object.entries(levels)) {
+                    for (const [id, [level, end, filled]] of Object.entries(levels)) {
                         cups.set(id, still ? { start, rise: 0, seconds: 0, end: level }
-                            : { start, rise, seconds, level, end, from: cups.has(id) ? fullness(cups.get(id), start) : 0 });
+                            : { start, rise: filled ? rise : 0, seconds, level, end, from: cups.has(id) ? fullness(cups.get(id), start) : 0 });
                     }
                     if (!pouring) keepPouring();
                 },

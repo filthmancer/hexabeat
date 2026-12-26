@@ -10,17 +10,19 @@ public readonly record struct Way(HexDir Dir, int Weight = 1)
 
 /// <summary>An engine item on a cell, the ways it faces, for an emitter when it goes off, for a kill how long it rests, and for a cup how it fills and drains.</summary>
 /// <param name="Ways">At least one, each in its own direction. Only an arrow can have more than one. A kill's or a cup's means nothing.</param>
-/// <param name="Every">Beats from one signal to the next. A beat is one step.</param>
+/// <param name="Every">Beats of <paramref name="BeatUnit"/> from one signal to the next.</param>
 /// <param name="Offset">Beats into each round that the signal goes out: 0 up to, not including, <paramref name="Every"/>.</param>
-/// <param name="Life">Steps a signal takes from the emitter before it dies.</param>
+/// <param name="Life">Cells a signal moves from the emitter before it dies.</param>
 /// <param name="Sequential">An arrow sends signals each of its ways in turn, in the order they are listed, rather than at random by weight.</param>
 /// <param name="Rest">Beats after a kill has killed that it lets signals pass. With 0 it is always ready.</param>
 /// <param name="Fill">How much a signal landing on a cup adds to it. It is full at <see cref="FullCup"/>.</param>
 /// <param name="Decay">How much a cup loses each beat, evenly over it.</param>
 /// <param name="StaysFull">A cup that fills up drains by its <paramref name="Decay"/>, rather than emptying over the next beat.</param>
+/// <param name="BeatUnit">The note an emitter's own beat is, one of <see cref="BeatUnits"/>: 8 for an eighth. Its signals move a cell each beat, so this is its speed.</param>
 public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife,
-    bool Sequential = false, int Rest = 0, int Fill = EngineTile.DefaultFill, int Decay = EngineTile.DefaultDecay, bool StaysFull = false)
+    bool Sequential = false, int Rest = 0, int Fill = EngineTile.DefaultFill, int Decay = EngineTile.DefaultDecay, bool StaysFull = false, int BeatUnit = World.BeatUnit)
 {
+    public static readonly int[] BeatUnits = { 4, 8, 16 };
     public const int DefaultEvery = 8, MaxEvery = 32;
     public const int DefaultLife = 16, MaxLife = 64;
     public const int MaxWays = 6;
@@ -36,7 +38,10 @@ public sealed record EngineTile(EngineKind Kind, IReadOnlyList<Way> Ways, int Ev
     public bool Faces => Kind is EngineKind.Emitter or EngineKind.Arrow;
     public int TotalWeight => Ways.Sum(w => w.Weight);
 
-    public bool EmitsOn(int step) => step % Every == Offset;
+    /// <summary>How many of the world's steps an emitter's beat takes.</summary>
+    public int BeatSteps => World.StepUnit / BeatUnit;
+
+    public bool EmitsOn(int step) => step % BeatSteps == 0 && step / BeatSteps % Every == Offset;
 
     /// <summary>The same tile with another <see cref="Every"/>, its offset brought within the new round.</summary>
     public EngineTile WithEvery(int every) => this with { Every = every, Offset = Math.Min(Offset, every - 1) };
@@ -100,7 +105,7 @@ public sealed record Sound(string Id, string Name)
 
 /// <summary>A sound on a cell.</summary>
 /// <param name="Pitch">Semitones up or down from the sound's own pitch.</param>
-/// <param name="Length">Beats the note takes to die away.</param>
+/// <param name="Length">Beats the note takes to die away, of <see cref="World.BeatUnit"/> whichever signal sets it off.</param>
 /// <param name="Wave">Only means anything on a tone.</param>
 /// <param name="Drum">Only means anything on a drum.</param>
 public sealed record SoundTile(Sound Sound, int Pitch = 0, int Length = SoundTile.DefaultLength, Wave Wave = Wave.Sine, Drum Drum = Drum.Bass)

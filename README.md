@@ -24,10 +24,10 @@ Placing and editing work much as in Cloak and Adder's room editor:
 - **Cells:** the button above the trash enables and disables cells. Tap one to switch it, or drag to switch every cell you go over the same way as the first. Disabled cells only show, as outlines, while it is in use.
 - **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 7 pick the tools,
   X the trash, E the tool that enables and disables cells. R turns, L links an effect or cup, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
-- **Step:** the button beside play/pause takes one step, playing its sounds, and waits. While playing it pauses first.
+- **Step:** the button beside play/pause takes one beat of 1/8, playing its sounds, and waits. While playing it pauses first.
 - **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
-- **Export:** **⋯** > **Export grid as JSON** downloads the grid, every item's settings, the tempo and the beat unit as a file.
-- **i** shows how to play. **⋯** has the global settings (tempo, beat unit, volume, motion), which are saved on the device.
+- **Export:** **⋯** > **Export grid as JSON** downloads the grid, every item's settings and the tempo as a file.
+- **i** shows how to play. **⋯** has the global settings (tempo, volume, motion), which are saved on the device.
 
 The UI follows Cloak and Adder's
 [design bible](https://github.com/filthmancer/cloak-and-adder/blob/main/docs/design-bible.md).
@@ -35,18 +35,18 @@ The UI follows Cloak and Adder's
 The items:
 
 - **Emitter** (engine): sends out a signal every so many beats (**Every**, 1 to 32, default 8) starting from its **First beat**,
-  both whole numbers of the **Beat unit**. With that at 1/8, every 4 from beat 3 is the backbeat. All emitters count from the same beat 1, and the beat now playing
-  shows above the play button. The signal starts on the emitter's own cell and steps one cell at a time the way it points.
+  both whole numbers of its own **Beat unit** (1/4, 1/8 or 1/16, default 1/8). With that at 1/8, every 4 from beat 3 is the backbeat. All emitters count from the same beat 1.
+  The unit is the emitter's speed: its signals move one cell each beat too, so changing it from 1/8 to 1/16 makes all of it twice as fast. The signal starts on the emitter's own cell and steps one cell at a time the way it points.
   It dies after taking as many steps as the emitter's **Life** (1 to 64, default 16).
 - **Arrow** (engine): sends a signal that lands on it off in a new direction. It has one to six directions, and one of two ways to pick from them:
   - **Random**: each direction has a **weight** from 1 to 9, and every signal takes one at random by weight.
   - **Sequential**: each signal takes the next direction in the numbered order, then round again. Weights are kept but not used. The order starts from 1 when the page
     loads, when the arrow is placed or moved, and when it is switched to sequential. Editing its directions or pausing leaves it where it was.
 - **Kill** (engine): ends every signal that lands on it. A sound on the same cell still plays as it lands. Its **Rest** (0 to 32 beats, default 0) is how long it then
-  stays inactive, dimmed, letting signals pass: with 4, it lets them pass on the 4 beats after a kill and kills again from the 5th. Signals that land together all die.
+  stays inactive, dimmed, letting signals pass: with 4, it lets them pass for the 4 beats of 1/8 after a kill and kills again from the 5th. Signals that land together all die.
   Moving a kill wakes it.
 - **Cup** (engine): fills from 0 to 100% as signals land on it, by its **Fill** (1 to 100%, default 25) for each one, and drains by its **Decay** (0 to 100%, default 2)
-  evenly over every beat. The level shows as liquid in its cell. When full it either **Empties** over the next beat, or **Stays full** and just goes on draining.
+  evenly over every beat of 1/8. The level shows as liquid in its cell. When full it either **Empties** over the next beat, or **Stays full** and just goes on draining.
   Signals pass through it. Link it like an effect, to any number of emitters and effects. The lines brighten as it fills:
   - An **emitter** sends a signal each time the cup becomes full, on that same step, and no longer goes off on its own beats.
   - A **filter**'s cutoff moves with the level, between two points on its graph for an empty and a full cup. A marker and the curve show where it is now, and so does the
@@ -54,7 +54,7 @@ The items:
   - An **ADSR** is lowered as a whole while the cup is less than full, down to its **Empty cup** level (default 20%). That makes notes quieter, or the sweep of a filter smaller. Each note goes by the level as it starts.
   - Several cups on one effect add up, to no more than a full one. Several on an emitter each set it off.
 - **Tone** (sound): a steady tone at 440 Hz. Its **Wave** is a sine, with a curved border, or a saw, with a jagged one. It has a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
-  and a **Length** of 1 to 32 beats (default 2), which is how long the note takes to die away. Like the emitters' beats, it is a whole number of the **Beat unit**. The border jiggles when a signal lands on it: a sine wobbles smoothly, a saw jumps about roughly.
+  and a **Length** of 1 to 32 beats (default 2), which is how long the note takes to die away. These are beats of 1/8, whichever emitter the signal came from. The border jiggles when a signal lands on it: a sine wobbles smoothly, a saw jumps about roughly.
 - **Drum** (sound): one of four, each with its own border: **Bass** a thick plain line, **Clap** pairs of short lines, **Snare** a tight zigzag and **Noise** loose strokes.
   It has the tone's **Pitch** and **Length**, colour and effects. Pitch tunes a bass or a snare, and moves the band of noise a clap, a snare or noise is cut from.
 - **Effect**: changes the sounds linked to it, wherever they are. It is one of two kinds, and keeps its settings for both:
@@ -73,10 +73,9 @@ The items:
   on its cell and lands there again each step.
 - Items on a disabled cell stay there, dimmed: emitters send nothing and sounds do not play. Effects still work.
 - Signals that end up on the same cell
-  going the same way become one, with the longer life of the two.
-- A step is one beat, and the global **Beat unit** (1/4, 1/8 or 1/16, default 1/8) is the note a beat is, the lower number of a time signature.
-  Tempo counts quarter notes, so at 120 bpm a step is 250 ms at 1/8. Changing the unit leaves the numbers on emitters and sounds alone,
-  so 1/16 runs the whole grid twice as fast and 1/4 half as fast.
+  going the same way in time with each other become one, with the longer life of the two. A faster one passes a slower one.
+- Beats are 1/8 for everything but emitters: sound lengths, rests, cups, the step button and the beat shown above the play button.
+  Tempo counts quarter notes, so at 120 bpm a beat of 1/8 is 250 ms.
 
 Browsers only allow sound after a tap, so the clock starts with your first tap on the page.
 
@@ -92,7 +91,7 @@ dotnet test
 ## Layout
 
 - `src/Hexabeat.Core`: the grid, items and signals, with no notion of real time or the browser.
-  `World.Advance()` works out one step. `Editor` is placing, selecting and moving items.
+  `World.Advance()` works out one step, which is a sixteenth note, the shortest beat an emitter can have. `Editor` is placing, selecting and moving items.
   `GridSave` turns the grid into JSON and back.
 - `src/Hexabeat.Web`: the Blazor WebAssembly app. `BeatView.razor` draws the board, tools and popups and runs the clock. It
   works steps out 100 ms ahead of the audio clock, so notes land exactly on time however late a timer fires.

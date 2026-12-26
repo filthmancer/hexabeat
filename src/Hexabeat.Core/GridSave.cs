@@ -8,11 +8,12 @@ namespace Hexabeat.Core;
 public static class GridSave
 {
     // Kinds, directions and sounds go by name, so adding or reordering them leaves old saves good.
-    private sealed record Grid(List<Engine?>? Engines, List<Note?>? Sounds, List<Effect?>? Effects = null, List<Switched?>? Cells = null);
+    /// <param name="BeatUnit">The note that sound lengths, rests and decays count in. Older saves have none, as it was a setting outside the grid.</param>
+    private sealed record Grid(List<Engine?>? Engines, List<Note?>? Sounds, List<Effect?>? Effects = null, List<Switched?>? Cells = null, int? BeatUnit = null);
     /// <summary>A cell that is not as it is on a new grid.</summary>
     private sealed record Switched(int Q, int R, bool Enabled);
     private sealed record Engine(int Q, int R, string? Kind, List<Facing?>? Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife, bool Sequential = false, int Rest = 0,
-        int Fill = EngineTile.DefaultFill, int Decay = EngineTile.DefaultDecay, bool StaysFull = false, List<Cell?>? Links = null);
+        int Fill = EngineTile.DefaultFill, int Decay = EngineTile.DefaultDecay, bool StaysFull = false, List<Cell?>? Links = null, int? BeatUnit = null);
     private sealed record Facing(string? Dir, int Weight = 1);
     /// <param name="Length">Only in older saves, which have no <paramref name="Beats"/>: the length in sixteenth notes.</param>
     private sealed record Note(int Q, int R, string? Sound, int Pitch = 0, int? Beats = null, string? Wave = null, string? Drum = null,
@@ -27,33 +28,34 @@ public static class GridSave
     public static string Write(World world) => JsonSerializer.Serialize(new Grid(
         world.Engines.Select(e => (Engine?)new Engine(e.Key.Q, e.Key.R, e.Value.Kind.ToString(),
             e.Value.Ways.Select(w => (Facing?)new Facing(w.Dir.ToString(), w.Weight)).ToList(), e.Value.Every, e.Value.Offset, e.Value.Life, e.Value.Sequential, e.Value.Rest,
-            e.Value.Fill, e.Value.Decay, e.Value.StaysFull, world.Pours.Where(p => p.Cup == e.Key).Select(p => (Cell?)new Cell(p.Target.Q, p.Target.R)).ToList())).ToList(),
+            e.Value.Fill, e.Value.Decay, e.Value.StaysFull, world.Pours.Where(p => p.Cup == e.Key).Select(p => (Cell?)new Cell(p.Target.Q, p.Target.R)).ToList(), e.Value.BeatUnit)).ToList(),
         world.Sounds.Select(s => (Note?)new Note(s.Key.Q, s.Key.R, s.Value.Sound.Id, s.Value.Pitch, s.Value.Length, s.Value.Wave.ToString(), s.Value.Drum.ToString())).ToList(),
         world.Effects.Select(e => (Effect?)new Effect(e.Key.Q, e.Key.R, e.Value.Kind.ToString(), e.Value.Envelope,
             new(e.Value.Filter.Type.ToString(), e.Value.Filter.Cutoff, e.Value.Filter.Resonance, e.Value.Filter.Sweep, e.Value.Filter.Full),
             world.Links.Where(l => l.Effect == e.Key).Select(l => (Cell?)new Cell(l.Sound.Q, l.Sound.R)).ToList(),
             world.SweptBy(e.Key).Select(f => (Cell?)new Cell(f.Q, f.R)).ToList())).ToList(),
-        world.Cells.Where(c => world.IsEnabled(c) != world.StartsEnabled(c)).Select(c => (Switched?)new Switched(c.Q, c.R, world.IsEnabled(c))).ToList()));
+        world.Cells.Where(c => world.IsEnabled(c) != world.StartsEnabled(c)).Select(c => (Switched?)new Switched(c.Q, c.R, world.IsEnabled(c))).ToList(), World.BeatUnit));
 
     /// <summary>
-    /// The grid as a file to take away: what <see cref="Write"/> gives, under Grid, with the timing it is played at,
+    /// The grid as a file to take away: what <see cref="Write"/> gives, under Grid, with the tempo it is played at,
     /// laid out to be read.
     /// </summary>
-    /// <param name="beatUnit">The note a beat is, 8 for an eighth.</param>
-    public static string Export(World world, int bpm, int beatUnit) =>
-        new JsonObject { ["Bpm"] = bpm, ["BeatUnit"] = beatUnit, ["Grid"] = JsonNode.Parse(Write(world)) }
+    public static string Export(World world, int bpm) =>
+        new JsonObject { ["Bpm"] = bpm, ["Grid"] = JsonNode.Parse(Write(world)) }
             .ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
     /// <summary>
     /// Puts saved items on the grid. Settings out of range are brought within it, and items this version does not know
     /// are left out. Text that is not a save at all changes nothing.
     /// </summary>
-    /// <param name="beatUnit">The note a beat is, 8 for an eighth, to turn the sixteenths of older saves into beats.</param>
-    public static void Read(World world, string json, int beatUnit)
+    /// <param name="beatUnit">The note every beat was when an older save was made, 8 for an eighth. Emitters take it on as their own, and other times in it are converted.</param>
+    public static void Read(World world, string json, int beatUnit = World.BeatUnit)
     {
         Grid? grid;
         try { grid = JsonSerializer.Deserialize<Grid>(json); }
         catch (JsonException) { return; }
+
+        int unit = grid?.BeatUnit is > 0 and var u ? u : beatUnit;
 
         foreach (var c in grid?.Cells ?? new())
         {
@@ -71,14 +73,15 @@ public static class GridSave
             int every = Math.Clamp(e.Every, 1, EngineTile.MaxEvery);
             world.SetEngine(new(e.Q, e.R), new EngineTile(kind, kind == EngineKind.Arrow ? ways.ToArray() : new[] { ways[0] },
                 every, Math.Clamp(e.Offset, 0, every - 1), Math.Clamp(e.Life, 1, EngineTile.MaxLife), kind == EngineKind.Arrow && e.Sequential,
-                Math.Clamp(e.Rest, 0, EngineTile.MaxRest),
-                Math.Clamp(e.Fill, 1, EngineTile.FullCup), Math.Clamp(e.Decay, 0, EngineTile.FullCup), e.StaysFull));
+                Math.Clamp(InBeats(e.Rest, unit), 0, EngineTile.MaxRest),
+                Math.Clamp(e.Fill, 1, EngineTile.FullCup), Math.Clamp(Rounded(e.Decay * unit / (double)World.BeatUnit), 0, EngineTile.FullCup), e.StaysFull,
+                Array.Find(EngineTile.BeatUnits, b => b == (e.BeatUnit ?? unit)) is > 0 and var own ? own : World.BeatUnit));
         }
         foreach (var s in grid?.Sounds ?? new())
         {
             if (s is null || Sound.All.FirstOrDefault(x => x.Id == (s.Sound == OldToneId ? Sound.Tone.Id : s.Sound)) is not { } sound) continue;
             world.SetSound(new(s.Q, s.R), new SoundTile(sound,
-                Math.Clamp(s.Pitch, SoundTile.MinPitch, SoundTile.MaxPitch), Math.Clamp(s.Beats ?? InBeats(s.Length, beatUnit), 1, SoundTile.MaxLength),
+                Math.Clamp(s.Pitch, SoundTile.MinPitch, SoundTile.MaxPitch), Math.Clamp(s.Beats is { } beats ? InBeats(beats, unit) : s.Length is { } sixteenths ? InBeats(sixteenths, 16) : SoundTile.DefaultLength, 1, SoundTile.MaxLength),
                 Known(s.Wave, out Wave wave) ? wave : Wave.Sine, Known(s.Drum, out Drum drum) ? drum : Drum.Bass));
         }
         // After the sounds, which they link to.
@@ -123,10 +126,11 @@ public static class GridSave
         }
     }
 
-    /// <summary>To the nearest whole beat, up from halfway.</summary>
-    private static int InBeats(int? sixteenths, int beatUnit) => sixteenths is { } length
-        ? (int)Math.Round(length * (beatUnit / 16.0), MidpointRounding.AwayFromZero)
-        : SoundTile.DefaultLength;
+    /// <summary>A time in some note as beats, to the nearest whole one.</summary>
+    private static int InBeats(int time, int unit) => Rounded(time * (double)World.BeatUnit / unit);
+
+    /// <summary>Up from halfway.</summary>
+    private static int Rounded(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
 
     /// <summary>TryParse alone also takes numbers, whatever they are.</summary>
     private static bool Known<T>(string? name, out T value) where T : struct, Enum => Enum.TryParse(name, out value) && Enum.IsDefined(value);

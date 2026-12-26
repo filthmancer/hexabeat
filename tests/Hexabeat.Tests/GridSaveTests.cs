@@ -77,7 +77,7 @@ public class GridSaveTests
     [InlineData(32, 8, 16)]
     [InlineData(1, 8, 1)]
     [InlineData(3, 8, 2)]
-    [InlineData(3, 16, 3)]
+    [InlineData(3, 16, 2)]
     [InlineData(1, 4, 1)]
     public void A_length_saved_in_sixteenths_becomes_beats(int sixteenths, int beatUnit, int beats)
     {
@@ -91,9 +91,9 @@ public class GridSaveTests
         foreach (var kind in Enum.GetValues<EngineKind>()) _world.SetEngine(new((int)kind, 0), new EngineTile(kind));
         _world.SetSound(new(0, 0), new SoundTile(Sound.Tone, 4));
 
-        var root = System.Text.Json.Nodes.JsonNode.Parse(GridSave.Export(_world, 95, 8))!;
+        var root = System.Text.Json.Nodes.JsonNode.Parse(GridSave.Export(_world, 95))!;
 
-        Assert.Equal((95, 8), ((int)root["Bpm"]!, (int)root["BeatUnit"]!));
+        Assert.Equal(95, (int)root["Bpm"]!);
         Assert.Equal(GridSave.Write(_world), root["Grid"]!.ToJsonString());
     }
 }

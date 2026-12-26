@@ -18,7 +18,7 @@ public class CupTests
     private static EngineTile Tile(int fill, int decay, bool staysFull = false) =>
         new EngineTile(EngineKind.Cup) with { Fill = fill, Decay = decay, StaysFull = staysFull };
 
-    private CupBeat[] Run(int steps) => Enumerable.Range(0, steps).Select(_ => _world.Advance().Cups[Cup]).ToArray();
+    private CupBeat[] Run(int steps) => Enumerable.Range(0, steps).Select(_ => _world.AdvanceBeat().Cups[Cup]).ToArray();
 
     [Fact]
     public void A_cup_fills_by_each_signal_and_drains_each_beat_but_not_below_empty()
@@ -33,7 +33,7 @@ public class CupTests
     public void A_full_cup_empties_or_stays_full(bool staysFull, int[] levels)
     {
         Set(1, Tile(50, staysFull ? 10 : 0, staysFull));
-        Assert.Equal(levels, Run(5).Select(b => b.Level));
+        Assert.Equal(levels.Select(l => (double)l), Run(5).Select(b => b.Level));
     }
 
     [Fact]
@@ -42,9 +42,9 @@ public class CupTests
         Set(1, Tile(50, 0));
         _world.SetEngine(Other, new EngineTile(EngineKind.Emitter, HexDir.W, 1));
         _world.SetPouring(Cup, Other, true);
-        Assert.Equal(new[] { false, false, true, false, true }, Enumerable.Range(0, 5).Select(_ => _world.Advance().Pulses.Any(p => p.At == Other)));
+        Assert.Equal(new[] { false, false, true, false, true }, Enumerable.Range(0, 5).Select(_ => _world.AdvanceBeat().Pulses.Any(p => p.At == Other)));
         _world.SetPouring(Cup, Other, false);
-        Assert.Contains(_world.Advance().Pulses, p => p.At == Other);
+        Assert.Contains(_world.AdvanceBeat().Pulses, p => p.At == Other);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class CupTests
         _world.SetEffect(Other, new EffectTile { Envelope = new Envelope(Empty: 4) });
         _world.SetLinked(Other, Source, true);
         _world.SetPouring(Cup, Other, true);
-        Assert.Equal(new[] { .2, .6, 1 }, Enumerable.Range(0, 3).Select(_ => Math.Round(_world.Advance().Hits.Single().Effects.Single().Height, 6)));
+        Assert.Equal(new[] { .2, .6, 1 }, Enumerable.Range(0, 3).Select(_ => Math.Round(_world.AdvanceBeat().Hits.Single().Effects.Single().Height, 6)));
 
         var filter = new Filter(Cutoff: 40, Full: 60);
         Assert.Equal((40, 50, 60), (filter.CutoffAt(0), filter.CutoffAt(.5), filter.CutoffAt(1)));

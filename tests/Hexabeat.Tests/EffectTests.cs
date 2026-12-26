@@ -68,7 +68,7 @@ public class EffectTests
         _world.SetLinked(A, B, true);
         _world.SetLinked(D, B, true);
         _world.SetEngine(B, new EngineTile(EngineKind.Emitter));
-        Assert.Equal(new[] { new EffectTile(), filter }, Assert.Single(_world.Advance().Hits).Effects.Select(e => e.Tile));
+        Assert.Equal(new[] { new EffectTile(), filter }, Assert.Single(_world.AdvanceBeat().Hits).Effects.Select(e => e.Tile));
     }
 
     [Fact]

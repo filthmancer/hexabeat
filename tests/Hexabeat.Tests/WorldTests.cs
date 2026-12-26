@@ -20,10 +20,10 @@ public class WorldTests
         var expected = new Hex(0, 0);
         for (int step = 0; step <= 3; step++)
         {
-            Assert.Equal(expected, Assert.Single(world.Advance().Pulses).At);
+            Assert.Equal(expected, Assert.Single(world.AdvanceBeat().Pulses).At);
             expected = expected.Step(dir);
         }
-        Assert.Equal(new Hex(0, 0).Step(dir).Step(dir), Assert.Single(world.Advance().Pulses).At);
+        Assert.Equal(new Hex(0, 0).Step(dir).Step(dir), Assert.Single(world.AdvanceBeat().Pulses).At);
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class WorldTests
         var world = new World(3);
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter));
         world.SetEnabled(new Hex(2, 0), false);
-        var path = Enumerable.Range(0, 4).Select(_ => Assert.Single(world.Advance().Pulses).At.Q);
+        var path = Enumerable.Range(0, 4).Select(_ => Assert.Single(world.AdvanceBeat().Pulses).At.Q);
         Assert.Equal(new[] { 0, 1, 0, -1 }, path);
     }
 
@@ -51,9 +51,9 @@ public class WorldTests
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter));
         world.SetEnabled(new Hex(1, 0), false);
         world.SetEnabled(new Hex(-1, 0), false);
-        for (int i = 0; i < 4; i++) Assert.Equal(new Hex(0, 0), Assert.Single(world.Advance().Pulses).At);
+        for (int i = 0; i < 4; i++) Assert.Equal(new Hex(0, 0), Assert.Single(world.AdvanceBeat().Pulses).At);
         world.SetEnabled(new Hex(1, 0), true);
-        Assert.Equal(new Hex(1, 0), Assert.Single(world.Advance().Pulses).At);
+        Assert.Equal(new Hex(1, 0), Assert.Single(world.AdvanceBeat().Pulses).At);
     }
 
     [Fact]
@@ -61,12 +61,12 @@ public class WorldTests
     {
         var world = new World(3);
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 1));
-        world.Advance();
+        world.AdvanceBeat();
         world.SetEnabled(new Hex(0, 0), false);
-        Assert.Empty(world.Advance().Pulses);
+        Assert.Empty(world.AdvanceBeat().Pulses);
         Assert.Single(world.Engines);
         world.SetEnabled(new Hex(0, 0), true);
-        Assert.Single(world.Advance().Pulses);
+        Assert.Single(world.AdvanceBeat().Pulses);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class WorldTests
         var world = new World(3);
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 1, Life: EngineTile.MaxLife));
         world.SetEngine(new Hex(2, 0), new EngineTile(EngineKind.Arrow, Enum.GetValues<HexDir>().Select(d => new Way(d)).ToArray()));
-        for (int i = 0; i < 2000; i++) Assert.True(world.Advance().Pulses.Count <= 6 * world.Cells.Count);
+        for (int i = 0; i < 2000; i++) Assert.True(world.AdvanceBeat().Pulses.Count <= 6 * world.Cells.Count);
     }
 
     [Fact]
@@ -84,9 +84,9 @@ public class WorldTests
         var world = new World(3);
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Life: 5));
         // The step it is sent, then five more: out to the side and two back.
-        for (int i = 0; i < 5; i++) world.Advance();
-        Assert.Equal(new Hex(1, 0), Assert.Single(world.Advance().Pulses).At);
-        Assert.Empty(world.Advance().Pulses);
+        for (int i = 0; i < 5; i++) world.AdvanceBeat();
+        Assert.Equal(new Hex(1, 0), Assert.Single(world.AdvanceBeat().Pulses).At);
+        Assert.Empty(world.AdvanceBeat().Pulses);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class WorldTests
         var world = new World(3);
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter));
         world.SetEngine(new Hex(1, 0), new EngineTile(EngineKind.Arrow, HexDir.SW));
-        var path = Enumerable.Range(0, 4).Select(_ => Assert.Single(world.Advance().Pulses).At);
+        var path = Enumerable.Range(0, 4).Select(_ => Assert.Single(world.AdvanceBeat().Pulses).At);
         Assert.Equal(new Hex[] { new(0, 0), new(1, 0), new(0, 1), new(-1, 2) }, path);
     }
 
@@ -119,7 +119,7 @@ public class WorldTests
         HexDir Next()
         {
             HexDir? dir = null;
-            for (int i = 0; i < 4; i++) dir = world.Advance().Pulses.FirstOrDefault(p => p.At == arrow)?.Dir ?? dir;
+            for (int i = 0; i < 4; i++) dir = world.AdvanceBeat().Pulses.FirstOrDefault(p => p.At == arrow)?.Dir ?? dir;
             return dir!.Value;
         }
 
@@ -148,7 +148,7 @@ public class WorldTests
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter));
         world.SetSound(new Hex(2, 0), new SoundTile(Sound.Tone));
 
-        var hits = Enumerable.Range(0, EngineTile.DefaultEvery + 3).Select(_ => world.Advance())
+        var hits = Enumerable.Range(0, EngineTile.DefaultEvery + 3).Select(_ => world.AdvanceBeat())
             .Where(f => f.Hits.Count > 0).Select(f => f.Step);
         // There, back from the side, and the next pulse.
         Assert.Equal(new[] { 2, 4, EngineTile.DefaultEvery + 2 }, hits);
@@ -161,7 +161,7 @@ public class WorldTests
         var cell = new Hex(0, 0);
         world.SetEngine(cell, new EngineTile(EngineKind.Emitter));
         world.SetSound(cell, new SoundTile(Sound.Tone));
-        Assert.Equal(cell, Assert.Single(world.Advance().Hits).At);
+        Assert.Equal(cell, Assert.Single(world.AdvanceBeat().Hits).At);
 
         world.RemoveEngine(cell);
         Assert.Empty(world.Engines);
@@ -176,8 +176,8 @@ public class WorldTests
         world.SetEngine(new Hex(1, 0), new EngineTile(EngineKind.Emitter, HexDir.W));
         world.SetSound(new Hex(0, 0), new SoundTile(Sound.Tone));
 
-        world.Advance();
-        var frame = world.Advance();
+        world.AdvanceBeat();
+        var frame = world.AdvanceBeat();
         Assert.Equal(2, frame.Pulses.Count);
         Assert.Single(frame.Hits);
     }
@@ -189,7 +189,7 @@ public class WorldTests
         // Every 4 beats from beat 3: the backbeat, in eighths.
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 4, Offset: 2, Life: 1));
         world.SetSound(new Hex(0, 0), new SoundTile(Sound.Tone));
-        var steps = Enumerable.Range(0, 12).Select(_ => world.Advance()).Where(f => f.Hits.Count > 0).Select(f => f.Step);
+        var steps = Enumerable.Range(0, 12).Select(_ => world.AdvanceBeat()).Where(f => f.Hits.Count > 0).Select(f => f.Step);
         Assert.Equal(new[] { 2, 6, 10 }, steps);
     }
 
@@ -217,7 +217,7 @@ public class WorldTests
         var world = new World(4);
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter, Every: 1, Life: 3));
         world.SetEngine(new Hex(2, 0), new EngineTile(EngineKind.Kill) with { Rest = rest });
-        return Enumerable.Range(0, steps).Where(_ => world.Advance().Pulses.Any(p => p.At == new Hex(3, 0))).ToList();
+        return Enumerable.Range(0, steps).Where(_ => world.AdvanceBeat().Pulses.Any(p => p.At == new Hex(3, 0))).ToList();
     }
 
     [Fact]
@@ -239,9 +239,9 @@ public class WorldTests
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Emitter));
         world.SetEngine(new Hex(1, 0), new EngineTile(EngineKind.Kill));
         world.SetSound(new Hex(1, 0), new SoundTile(Sound.Tone));
-        world.Advance();
-        Assert.Equal(new Hex(1, 0), Assert.Single(world.Advance().Hits).At);
-        var after = world.Advance();
+        world.AdvanceBeat();
+        Assert.Equal(new Hex(1, 0), Assert.Single(world.AdvanceBeat().Hits).At);
+        var after = world.AdvanceBeat();
         Assert.Empty(after.Pulses);
         Assert.Empty(after.Hits);
     }
@@ -253,8 +253,8 @@ public class WorldTests
         world.SetEngine(new Hex(-1, 0), new EngineTile(EngineKind.Emitter));
         world.SetEngine(new Hex(1, 0), new EngineTile(EngineKind.Emitter, HexDir.W));
         world.SetEngine(new Hex(0, 0), new EngineTile(EngineKind.Kill) with { Rest = 4 });
-        world.Advance();
-        Assert.Equal(2, world.Advance().Pulses.Count);
-        Assert.Empty(world.Advance().Pulses);
+        world.AdvanceBeat();
+        Assert.Equal(2, world.AdvanceBeat().Pulses.Count);
+        Assert.Empty(world.AdvanceBeat().Pulses);
     }
 }
