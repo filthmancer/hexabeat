@@ -86,19 +86,15 @@ public sealed record Sound(string Id, string Name, double Frequency)
 
 /// <summary>A sound on a cell.</summary>
 /// <param name="Pitch">Semitones up or down from the sound's own pitch.</param>
-/// <param name="Length">How long the note takes to die away, in parts of a quarter note, <see cref="LengthsPerQuarter"/> to each. The beat unit does not change it.</param>
+/// <param name="Length">Beats the note takes to die away.</param>
 public sealed record SoundTile(Sound Sound, int Pitch = 0, int Length = SoundTile.DefaultLength, Wave Wave = Wave.Sine)
 {
-    /// <summary>Finer than a step usually is, so a note can be over well before the next one.</summary>
-    public const int LengthsPerQuarter = 4;
-    public const int DefaultLength = LengthsPerQuarter, MaxLength = 8 * LengthsPerQuarter;
+    public const int DefaultLength = 2, MaxLength = 32;
     public const int MinPitch = -12, MaxPitch = 12;
 
     private static readonly string[] Notes = { "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B" };
 
     public double Frequency => Sound.Frequency * Math.Pow(2, Pitch / 12.0);
-
-    public double Quarters => Length / (double)LengthsPerQuarter;
 
     /// <summary>The nearest note, such as A4 for 440 Hz.</summary>
     public string Note

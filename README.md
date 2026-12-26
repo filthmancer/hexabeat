@@ -39,7 +39,7 @@ The items:
 - **Arrow** (engine): sends a signal that lands on it off in a new direction. It has one to six directions, each with a **weight** from 1 to 9,
   and every signal takes one at random by weight.
 - **Tone** (sound): a steady tone at 440 Hz. Its **Wave** is a sine, with a curved border, or a saw, with a jagged one. It has a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
-  and a **Length** of a quarter of a quarter note to 8 quarter notes (default 1), which is how long the note takes to die away. It follows the tempo, not the beat unit. The border punches out when a signal lands on it.
+  and a **Length** of 1 to 32 beats (default 2), which is how long the note takes to die away. Like the emitters' beats, it is a whole number of the **Beat unit**. The border punches out when a signal lands on it.
 - **Effect**: changes the sounds linked to it, wherever they are. It is one of two kinds, and keeps its settings for both:
   - **ADSR**: how loud a note is over its life, in place of its own die-away. Attack, decay and release are times up to 2 seconds.
     Sustain is the level it holds until the sound's length is up, when the release starts.
@@ -51,7 +51,7 @@ The items:
 - At the sides of the grid a signal turns back the way it came on the next step. Signals that end up on the same cell
   going the same way become one, with the longer life of the two.
 - A step is one beat, and the global **Beat unit** (1/4, 1/8 or 1/16, default 1/8) is the note a beat is, the lower number of a time signature.
-  Tempo counts quarter notes, so at 120 bpm a step is 250 ms at 1/8. Changing the unit leaves the emitters' numbers alone,
+  Tempo counts quarter notes, so at 120 bpm a step is 250 ms at 1/8. Changing the unit leaves the numbers on emitters and sounds alone,
   so 1/16 runs the whole grid twice as fast and 1/4 half as fast.
 
 Browsers only allow sound after a tap, so the clock starts with your first tap on the page.

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Hexabeat.Core;
 
@@ -9,7 +10,9 @@ public static class GridSave
     private sealed record Grid(List<Engine?>? Engines, List<Note?>? Sounds, List<Effect?>? Effects = null);
     private sealed record Engine(int Q, int R, string? Kind, List<Facing?>? Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife);
     private sealed record Facing(string? Dir, int Weight = 1);
-    private sealed record Note(int Q, int R, string? Sound, int Pitch = 0, int Length = SoundTile.DefaultLength, string? Wave = null);
+    /// <param name="Length">Only in older saves, which have no <paramref name="Beats"/>: the length in sixteenth notes.</param>
+    private sealed record Note(int Q, int R, string? Sound, int Pitch = 0, int? Beats = null, string? Wave = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Length = null);
     private sealed record Effect(int Q, int R, string? Kind, Envelope? Envelope, FilterSave? Filter, List<Cell?>? Links);
     private sealed record FilterSave(string? Type, int Cutoff, int Resonance);
     private sealed record Cell(int Q, int R);
@@ -29,7 +32,8 @@ public static class GridSave
     /// Puts saved items on the grid. Settings out of range are brought within it, and items this version does not know
     /// are left out. Text that is not a save at all changes nothing.
     /// </summary>
-    public static void Read(World world, string json)
+    /// <param name="beatUnit">The note a beat is, 8 for an eighth, to turn the sixteenths of older saves into beats.</param>
+    public static void Read(World world, string json, int beatUnit)
     {
         Grid? grid;
         try { grid = JsonSerializer.Deserialize<Grid>(json); }
@@ -52,7 +56,7 @@ public static class GridSave
         {
             if (s is null || Sound.All.FirstOrDefault(x => x.Id == (s.Sound == OldToneId ? Sound.Tone.Id : s.Sound)) is not { } sound) continue;
             world.SetSound(new(s.Q, s.R), new SoundTile(sound,
-                Math.Clamp(s.Pitch, SoundTile.MinPitch, SoundTile.MaxPitch), Math.Clamp(s.Length, 1, SoundTile.MaxLength),
+                Math.Clamp(s.Pitch, SoundTile.MinPitch, SoundTile.MaxPitch), Math.Clamp(s.Beats ?? InBeats(s.Length, beatUnit), 1, SoundTile.MaxLength),
                 Known(s.Wave, out Wave wave) ? wave : Wave.Sine));
         }
         // After the sounds, which they link to.
@@ -80,6 +84,11 @@ public static class GridSave
             }
         }
     }
+
+    /// <summary>To the nearest whole beat, up from halfway.</summary>
+    private static int InBeats(int? sixteenths, int beatUnit) => sixteenths is { } length
+        ? (int)Math.Round(length * (beatUnit / 16.0), MidpointRounding.AwayFromZero)
+        : SoundTile.DefaultLength;
 
     /// <summary>TryParse alone also takes numbers, whatever they are.</summary>
     private static bool Known<T>(string? name, out T value) where T : struct, Enum => Enum.TryParse(name, out value) && Enum.IsDefined(value);

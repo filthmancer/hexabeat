@@ -77,7 +77,7 @@ public class EffectTests
         _world.SetEffect(A, new(EffectKind.Filter, new(1, 2, 3, 4), new(FilterType.BandPass, 50, 6)));
         _world.SetLinked(A, C, true);
         var back = new World(3);
-        GridSave.Read(back, GridSave.Write(_world));
+        GridSave.Read(back, GridSave.Write(_world), 8);
         Assert.Equal(_world.Effects, back.Effects);
         Assert.Equal(_world.Links, back.Links);
     }

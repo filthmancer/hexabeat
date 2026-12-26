@@ -433,9 +433,9 @@
         </label>
         <NumberField Label="Pitch" Value="tile.Pitch" Shown="@PitchText(tile)" Min="SoundTile.MinPitch" Max="SoundTile.MaxPitch"
                      Changed="v => SetAndHear(tile with { Pitch = v }, set)" />
-        <NumberField Label="Length" Value="tile.Length" Shown="@FormattableString.Invariant($"{tile.Quarters:0.##}")" Min="1" Max="SoundTile.MaxLength"
+        <NumberField Label="Length" Value="tile.Length" Min="1" Max="SoundTile.MaxLength"
                      Changed="v => SetAndHear(tile with { Length = v }, set)" />
-        <p class="hint">Plays @tile.Note. Pitch is in semitones, length in quarter notes.</p>
+        <p class="hint">Plays @tile.Note. Pitch is in semitones, length in beats of 1/@_settings.BeatUnit.</p>
     };
 
     /// <param name="hear">Plays something it changes, once a setting has settled.</param>
@@ -609,10 +609,10 @@
     {
         try
         {
-            if (_js.Invoke<string?>("localStorage.getItem", GridKey) is { } json) GridSave.Read(_world, json);
+            if (_js.Invoke<string?>("localStorage.getItem", GridKey) is { } json) GridSave.Read(_world, json, _settings.BeatUnit);
         }
         catch (JSException) { }
-        _savedVersion = _world.Version;
+        // Not counted as saved, so an older save is kept in today's form before the beat unit it was read with can change.
     }
 
     // ---------- Tools ----------
@@ -916,7 +916,7 @@
         ? (object)new { points = e.Envelope.Points(Seconds(tile)).Select(p => new[] { p.At, p.Level }) }
         : new { type = e.Filter.Type.ToString().ToLowerInvariant(), hertz = e.Filter.Hertz, q = e.Filter.Type == FilterType.BandPass ? e.Filter.Ratio : e.Filter.Resonance }).ToArray();
 
-    private double Seconds(SoundTile tile) => tile.Quarters * 60 / _settings.Bpm;
+    private double Seconds(SoundTile tile) => tile.Length * StepSeconds;
 
     private void TogglePlay()
     {
