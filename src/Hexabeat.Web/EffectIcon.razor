@@ -1,0 +1,6 @@
+@* An effect's own graph, drawn round the origin to sit in the middle of a cell. *@
+<path d="@EffectCurve.IconPath(Tile)" class="effect-line" />
+
+@code {
+    [Parameter, EditorRequired] public EffectTile Tile { get; set; } = null!;
+}

@@ -45,16 +45,40 @@
             };
             // Touches on the board make no clicks, so the lift of the finger counts too.
             for (const type of ["click", "pointerup", "touchend", "keydown"]) document.addEventListener(type, wake, true);
-            const play = (wave, frequency, seconds, at, to = out) => {
+            /** effects: { points } for an envelope of [seconds, level] pairs, or { type, hertz, q } for a filter. All apply, one after the other. */
+            const play = (wave, frequency, seconds, at, effects, to = out) => {
                 const osc = ctx.createOscillator(), gain = ctx.createGain();
                 osc.type = wave;
                 osc.frequency.value = frequency;
-                // A short ramp at each end, so the note does not click.
-                gain.gain.setValueAtTime(0, at);
                 // A saw is all overtones, so at the same level it is much the louder.
-                gain.gain.linearRampToValueAtTime(wave === "sawtooth" ? .12 : .3, at + .005);
-                gain.gain.exponentialRampToValueAtTime(.001, at + seconds);
-                osc.connect(gain).connect(to);
+                const peak = wave === "sawtooth" ? .12 : .3;
+                const envelopes = effects.filter(e => e.points);
+                if (envelopes.length) {
+                    gain.gain.value = peak;
+                    // It is over when the first of them is.
+                    seconds = Math.min(...envelopes.map(e => e.points.at(-1)[0]));
+                } else {
+                    // A short ramp at each end, so the note does not click.
+                    gain.gain.setValueAtTime(0, at);
+                    gain.gain.linearRampToValueAtTime(peak, at + .005);
+                    gain.gain.exponentialRampToValueAtTime(.001, at + seconds);
+                }
+                let last = osc.connect(gain);
+                for (const effect of effects) {
+                    let node;
+                    if (effect.points) {
+                        node = ctx.createGain();
+                        node.gain.setValueAtTime(0, at);
+                        for (const [t, level] of effect.points) node.gain.linearRampToValueAtTime(level, at + t);
+                    } else {
+                        node = ctx.createBiquadFilter();
+                        node.type = effect.type;
+                        node.frequency.value = effect.hertz;
+                        node.Q.value = effect.q;
+                    }
+                    last = last.connect(node);
+                }
+                last.connect(to);
                 osc.start(at);
                 osc.stop(at + seconds);
             };
@@ -63,11 +87,11 @@
                 now: () => ctx && ctx.state === "running" ? ctx.currentTime : -1,
                 play,
                 /** Plays a note now, cutting off the last one played this way, or long ones would pile up as a setting is changed. */
-                preview: (wave, frequency, seconds) => {
+                preview: (wave, frequency, seconds, effects) => {
                     previewed?.gain.setTargetAtTime(0, ctx.currentTime, .01);
                     previewed = ctx.createGain();
                     previewed.connect(out);
-                    play(wave, frequency, seconds, ctx.currentTime, previewed);
+                    play(wave, frequency, seconds, ctx.currentTime, effects, previewed);
                 },
                 /** 0 to 1. */
                 volume: v => {
@@ -88,7 +112,7 @@
 
             // A tapped button gives the keys back to the board, so Space does not press it again.
             document.addEventListener("click", e => { if (e.detail) e.target.closest("button")?.blur(); });
-            const keys = /^([1-9rcx+=\-. ]|Enter|Escape|Delete|Backspace|Arrow(Up|Down|Left|Right))$/;
+            const keys = /^([1-9rclx+=\-. ]|Enter|Escape|Delete|Backspace|Arrow(Up|Down|Left|Right))$/;
 
             let placed = null;
             // Beside the cell, off it and its direction nodes where there is space, and always wholly on screen; or just above the tools and their names for a held tool.
@@ -121,9 +145,9 @@
             };
             addEventListener("resize", place);
             return {
-                /** A point of the page in the board's own units. */
-                boardPoint: (x, y) => {
-                    const p = new DOMPoint(x, y).matrixTransform($("board").getScreenCTM().inverse());
+                /** A point of the page in a drawing's own units. */
+                pointIn: (id, x, y) => {
+                    const p = new DOMPoint(x, y).matrixTransform($(id).getScreenCTM().inverse());
                     return [p.x, p.y];
                 },
                 /** Sends the rest of a press to one element, however far the pointer strays from it. */

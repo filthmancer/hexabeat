@@ -1,0 +1,83 @@
+@* An effect's graph, with handles to drag. A press anywhere on it takes the nearest handle, so they need not be hit exactly. *@
+@inject IJSRuntime JS
+
+<svg id="graph" class="graph" viewBox="0 0 @EffectCurve.Width @EffectCurve.Height" role="img" aria-label="@(Tile.Kind == EffectKind.Adsr ? "Envelope" : "Filter") graph"
+     @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Up">
+    @if (Tile.Kind == EffectKind.Filter)
+    {
+        @* The level at which a sound is let through unchanged. *@
+        <line x1="0" x2="@EffectCurve.Width" y1="@S(EffectCurve.DecibelsY(0))" y2="@S(EffectCurve.DecibelsY(0))" class="graph-guide" />
+    }
+    <path d="@EffectCurve.Path(Tile)" class="graph-line" />
+    @for (int i = 0; i < Handles.Length; i++)
+    {
+        <circle cx="@S(Handles[i].X)" cy="@S(Handles[i].Y)" r="6" class="graph-node @(_held == i ? "held" : null)" />
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public EffectTile Tile { get; set; } = null!;
+    [Parameter, EditorRequired] public EventCallback<EffectTile> Changed { get; set; }
+    /// <summary>A handle was let go.</summary>
+    [Parameter] public EventCallback Dropped { get; set; }
+
+    private int? _held;
+    /// <summary>From the finger to the handle it took, so the handle does not jump to it.</summary>
+    private (double X, double Y) _grip;
+
+    private (double X, double Y)[] Handles => Tile is { Kind: EffectKind.Adsr, Envelope: var e }
+        ? new[]
+        {
+            (EffectCurve.AttackX(e), EffectCurve.LevelY(1)),
+            (EffectCurve.DecayX(e), EffectCurve.LevelY(e.SustainLevel)),
+            (EffectCurve.ReleaseX(e), EffectCurve.LevelY(0)),
+        }
+        : new[] { (EffectCurve.CutoffX(Tile.Filter.Cutoff), EffectCurve.DecibelsY(Tile.Filter.Resonance)) };
+
+    private static string S(double d) => FormattableString.Invariant($"{d:0.##}");
+
+    private (double X, double Y) PointUnder(PointerEventArgs e)
+    {
+        var p = ((IJSInProcessRuntime)JS).Invoke<double[]>("hexabeatUi.pointIn", "graph", e.ClientX, e.ClientY);
+        return (p[0], p[1]);
+    }
+
+    private void Down(PointerEventArgs e)
+    {
+        if (e.Button != 0 || !e.IsPrimary) return;
+        ((IJSInProcessRuntime)JS).InvokeVoid("hexabeatUi.capture", "graph", e.PointerId);
+        var (x, y) = PointUnder(e);
+        var handles = Handles;
+        int near = Enumerable.Range(0, handles.Length).MinBy(i => double.Hypot(handles[i].X - x, handles[i].Y - y));
+        _held = near;
+        _grip = (handles[near].X - x, handles[near].Y - y);
+    }
+
+    private async Task Move(PointerEventArgs e)
+    {
+        if (_held is not { } held || !e.IsPrimary) return;
+        var (x, y) = PointUnder(e);
+        x += _grip.X;
+        y += _grip.Y;
+        var v = Tile.Envelope;
+        var tile = Tile.Kind == EffectKind.Filter
+            ? Tile with { Filter = Tile.Filter with { Cutoff = EffectCurve.CutoffFor(x), Resonance = EffectCurve.ResonanceFor(y) } }
+            : Tile with
+            {
+                Envelope = held switch
+                {
+                    0 => v with { Attack = EffectCurve.TimeFor(x - EffectCurve.AttackX(v with { Attack = 0 })) },
+                    1 => v with { Decay = EffectCurve.TimeFor(x - EffectCurve.AttackX(v)), Sustain = EffectCurve.SustainFor(y) },
+                    _ => v with { Release = EffectCurve.TimeFor(x - EffectCurve.HoldX(v)) },
+                },
+            };
+        if (tile != Tile) await Changed.InvokeAsync(tile);
+    }
+
+    private async Task Up()
+    {
+        if (_held is null) return;
+        _held = null;
+        await Dropped.InvokeAsync();
+    }
+}

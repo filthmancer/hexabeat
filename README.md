@@ -3,7 +3,7 @@
 A generative music app on a hex grid. Place tiles that send signals across the cells, mark cells with sounds, and
 let the two make music between them.
 
-A cell can hold one **Engine** item, the icon in its middle, and one **Sound**, its border.
+A cell can hold one **Engine** item or **Effect**, the icon in its middle, and one **Sound**, its border.
 Placing and editing work much as in Cloak and Adder's room editor:
 
 - **Place:** tap a tool at the bottom, then a cell, or drag the tool onto a cell. That places one item, selects it and puts the
@@ -17,9 +17,12 @@ Placing and editing work much as in Cloak and Adder's room editor:
   one that turns them a sixth clockwise.
 - **Direction nodes:** a selected engine item shows each of its directions as a yellow node on the next cell that way, or on its own
   side if the grid ends there. Drag a node to change that direction. Two that meet swap places.
+- **Linking:** a new effect goes straight on to linking: tap sounds, or drag over several, to link them, and again to unlink them. **Done**, or a tap on an empty
+  cell, ends it. The link button in the effect's popup starts it again. Dashed lines show the links, which follow when either end is moved.
+- **Graphs:** drag the points on an effect's graph, or use the numbers under it. A linked sound plays as you let go, to hear the change.
 - **Trash:** deletes the selected item, or with none selected clears every cell you tap or drag over.
-- **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 3 pick the tools,
-  X the trash. R turns, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
+- **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 4 pick the tools,
+  X the trash. R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
 - **Step:** the button beside play/pause takes one step, playing its sounds, and waits. While playing it pauses first.
 - **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
 - **i** shows how to play. **⋯** has the global settings (tempo, beat unit, volume, motion), which are saved on the device.
@@ -37,6 +40,12 @@ The items:
   and every signal takes one at random by weight.
 - **Tone** (sound): a steady tone at 440 Hz. Its **Wave** is a sine, with a curved border, or a saw, with a jagged one. It has a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
   and a **Length** of a quarter of a quarter note to 8 quarter notes (default 1), which is how long the note takes to die away. It follows the tempo, not the beat unit. The border punches out when a signal lands on it.
+- **Effect**: changes the sounds linked to it, wherever they are. It is one of two kinds, and keeps its settings for both:
+  - **ADSR**: how loud a note is over its life, in place of its own die-away. Attack, decay and release are times up to 2 seconds.
+    Sustain is the level it holds until the sound's length is up, when the release starts.
+  - **Filter**: lets through low sounds, high sounds or a band between, around a cutoff, with resonance to make the cutoff stand out.
+  - Several effects on one sound all apply: filters one after the other, and envelopes multiplied together.
+  - Signals pass over an effect.
 - A signal landing on a cell with a sound plays it, on that step. That includes the emitter's own cell.
   Signals pass through each other and through emitters.
 - At the sides of the grid a signal turns back the way it came on the next step. Signals that end up on the same cell

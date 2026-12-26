@@ -4,11 +4,12 @@ namespace Hexabeat.Core;
 public abstract record Tool;
 public sealed record EngineTool(EngineKind Kind) : Tool;
 public sealed record SoundTool(Sound Sound) : Tool;
+public sealed record EffectTool : Tool;
 /// <summary>Clears whole cells.</summary>
 public sealed record TrashTool : Tool;
 
-/// <summary>The two things a cell can hold.</summary>
-public enum Layer { Engine, Sound }
+/// <summary>What a cell can hold. An engine item and an effect both go in the middle, so there is only ever one of those.</summary>
+public enum Layer { Engine, Sound, Effect }
 
 /// <summary>One item on the board.</summary>
 public sealed record Selection(Hex At, Layer Layer);
@@ -24,6 +25,11 @@ public sealed class Editor
         Enum.GetValues<EngineKind>().ToDictionary(k => k, k => new EngineTile(k));
     private readonly Dictionary<Sound, SoundTile> _soundBrushes = Sound.All.ToDictionary(s => s, s => new SoundTile(s));
 
+    private EffectTile _effectBrush = new();
+
+    private Selection? _selected;
+    /// <summary>Whether the press in progress is linking sounds or unlinking them, going by the first one it was on.</summary>
+    private bool? _link;
     private bool _pressed;
     /// <summary>The last cell the press in progress was over, so each is dealt with once.</summary>
     private Hex? _last;
@@ -44,8 +50,18 @@ public sealed class Editor
     public Editor(World world) => _world = world;
 
     public Tool? Tool { get; private set; }
-    public Selection? Selected { get; private set; }
-    /// <summary>Whether the held tool's settings show under its name. They do each time one is picked.</summary>
+    public Selection? Selected
+    {
+        get => _selected;
+        private set
+        {
+            if (value != _selected) Linking = false;
+            _selected = value;
+        }
+    }
+    /// <summary>The selected effect is being linked: pressing sounds links or unlinks them.</summary>
+    public bool Linking { get; private set; }
+    /// <summary>Whether the held tool's settings show under its name. They do each time one is picked, but for the effect.</summary>
     public bool BrushOpen { get; set; }
     /// <summary>Whether a selected item's settings show under its name. One setting for every item.</summary>
     public bool SettingsOpen { get; set; }
@@ -55,7 +71,7 @@ public sealed class Editor
     /// <summary>The sound this press selected or placed, whose pitch a drag up or down can set.</summary>
     public Hex? PressedSound { get; private set; }
 
-    /// <summary>The selection was last dragged to a cell that already holds one of its layer, so it stayed behind.</summary>
+    /// <summary>The selection was last dragged to a cell that already has something in its place, so it stayed behind.</summary>
     public bool Blocked { get; private set; }
 
     /// <summary>The engine item whose directions show as nodes: the selected one, or the one being aimed as it is placed.</summary>
@@ -64,6 +80,8 @@ public sealed class Editor
     /// <summary>What a tool places, with the settings new ones get.</summary>
     public EngineTile Brush(EngineKind kind) => _engineBrushes[kind];
     public SoundTile Brush(Sound sound) => _soundBrushes[sound];
+    public EffectTile EffectBrush => _effectBrush;
+    public void SetBrush(EffectTile tile) => _effectBrush = tile;
     public void SetBrush(EngineTile tile) => _engineBrushes[tile.Kind] = tile;
     public void SetBrush(SoundTile tile) => _soundBrushes[tile.Sound] = tile;
 
@@ -75,15 +93,25 @@ public sealed class Editor
     {
         if (Tool == tool) PutDown();
         else if (tool is TrashTool && Selected is not null) DeleteSelected();
-        else { Tool = tool; BrushOpen = true; Selected = null; }
+        else
+        {
+            Tool = tool;
+            // An effect's graph would cover half the grid, and can as well be set once it is placed.
+            BrushOpen = tool is not EffectTool;
+            Selected = null;
+        }
     }
 
     public void PutDown() => Tool = null;
 
-    /// <summary>Closes one thing: the held tool's settings, the selection's settings, then the tool or the selection.</summary>
+    /// <summary>Starts or stops linking the selected effect.</summary>
+    public void ToggleLinking() => Linking = !Linking && Tool is null && Selected is { Layer: Layer.Effect };
+
+    /// <summary>Closes one thing: linking, the held tool's settings, the selection's settings, then the tool or the selection.</summary>
     public void Escape()
     {
-        if (Tool is not null and not TrashTool && BrushOpen) BrushOpen = false;
+        if (Linking) Linking = false;
+        else if (Tool is not null and not TrashTool && BrushOpen) BrushOpen = false;
         else if (Tool is null && Selected is not null && SettingsOpen) SettingsOpen = false;
         else { Tool = null; Selected = null; }
     }
@@ -103,6 +131,18 @@ public sealed class Editor
             if (cell == sel.At) _cycle = true;
             else _under = cell;
             return;
+        }
+        if (Linking && Selected is { } effect)
+        {
+            if (cell is { } sound && _world.Sounds.ContainsKey(sound))
+            {
+                _link = !_world.Linked(effect.At, sound);
+                _world.SetLinked(effect.At, sound, _link.Value);
+                return;
+            }
+            // Anywhere else ends it. An empty cell does no more than that, as it is likely a near miss.
+            Linking = false;
+            if (cell is not { } other || other == effect.At || ItemsAt(other).Count == 0) return;
         }
         if (cell is not { } at || !_world.Contains(at))
         {
@@ -142,6 +182,7 @@ public sealed class Editor
         _under = null;
         if (cell is not { } at) return false;
 
+        if (_link is { } link) return Selected is { } effect && _world.SetLinked(effect.At, at, link);
         // Aiming works from off the grid too, or an emitter at the edge could not be aimed out of it.
         if (_aim is { } aim)
         {
@@ -182,12 +223,20 @@ public sealed class Editor
         if (_used)
         {
             PutDown();
-            Selected = _placed;
+            SelectPlaced(_placed);
         }
         _placed = null;
         _pressed = _used = _cycle = Moving = false;
         _last = _under = PressedSound = null;
         _aim = null;
+        _link = null;
+    }
+
+    /// <summary>A new effect does nothing until it is linked, so that comes next, if there is anything to link it to.</summary>
+    private void SelectPlaced(Selection? placed)
+    {
+        Selected = placed;
+        Linking = placed is { Layer: Layer.Effect } && _world.Sounds.Count > 0;
     }
 
     /// <summary>A tool dragged from its panel onto a cell. The new item is selected.</summary>
@@ -195,14 +244,18 @@ public sealed class Editor
     {
         if (!_world.Contains(cell)) return;
         if (tool is not TrashTool) PutDown();
-        Selected = Apply(tool, cell);
+        SelectPlaced(Apply(tool, cell));
     }
 
     public void DeleteSelected()
     {
         if (Selected is not { } sel) return;
-        if (sel.Layer == Layer.Engine) _world.RemoveEngine(sel.At);
-        else _world.RemoveSound(sel.At);
+        switch (sel.Layer)
+        {
+            case Layer.Engine: _world.RemoveEngine(sel.At); break;
+            case Layer.Sound: _world.RemoveSound(sel.At); break;
+            default: _world.RemoveEffect(sel.At); break;
+        }
         Selected = null;
     }
 
@@ -220,6 +273,11 @@ public sealed class Editor
             SetBrush(sound);
             Tool = new SoundTool(sound.Sound);
         }
+        else if (sel.Layer == Layer.Effect && _world.Effects.TryGetValue(sel.At, out var effect))
+        {
+            SetBrush(effect);
+            Tool = new EffectTool();
+        }
         else return;
         BrushOpen = true;
         Selected = null;
@@ -229,6 +287,7 @@ public sealed class Editor
     {
         var items = new List<Selection>();
         if (_world.Engines.ContainsKey(cell)) items.Add(new(cell, Layer.Engine));
+        if (_world.Effects.ContainsKey(cell)) items.Add(new(cell, Layer.Effect));
         if (_world.Sounds.ContainsKey(cell)) items.Add(new(cell, Layer.Sound));
         return items;
     }
@@ -244,8 +303,12 @@ public sealed class Editor
             case SoundTool t:
                 _world.SetSound(cell, Brush(t.Sound));
                 return new(cell, Layer.Sound);
+            case EffectTool:
+                _world.SetEffect(cell, _effectBrush);
+                return new(cell, Layer.Effect);
             default:
                 _world.RemoveEngine(cell);
+                _world.RemoveEffect(cell);
                 _world.RemoveSound(cell);
                 return null;
         }
@@ -256,27 +319,27 @@ public sealed class Editor
     {
         EngineTool t => _world.Engines.TryGetValue(cell, out var e) && e.Kind == t.Kind && _world.RemoveEngine(cell),
         SoundTool t => _world.Sounds.TryGetValue(cell, out var s) && s.Sound == t.Sound && _world.RemoveSound(cell),
+        EffectTool => _world.RemoveEffect(cell),
         _ => false,
     };
 
-    /// <summary>Moves the selected item, unless the cell already holds one of its layer.</summary>
+    /// <summary>Moves the selected item, unless the cell already has something in its place.</summary>
     private bool MoveSelected(Hex to)
     {
         if (Selected is not { } sel) return false;
+        if (sel.Layer != Layer.Sound && (Blocked = _world.Engines.ContainsKey(to) || _world.Effects.ContainsKey(to))) return false;
         if (sel.Layer == Layer.Engine)
         {
-            if (Blocked = _world.Engines.ContainsKey(to)) return false;
             if (!_world.Engines.TryGetValue(sel.At, out var tile)) return false;
             _world.RemoveEngine(sel.At);
             _world.SetEngine(to, tile);
         }
-        else
+        else if (sel.Layer == Layer.Sound)
         {
             if (Blocked = _world.Sounds.ContainsKey(to)) return false;
-            if (!_world.Sounds.TryGetValue(sel.At, out var tile)) return false;
-            _world.RemoveSound(sel.At);
-            _world.SetSound(to, tile);
+            _world.MoveSound(sel.At, to);
         }
+        else _world.MoveEffect(sel.At, to);
         Selected = sel with { At = to };
         Moving = true;
         return true;

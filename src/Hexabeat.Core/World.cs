@@ -5,8 +5,8 @@ namespace Hexabeat.Core;
 /// <param name="Left">Steps it has still to take before it dies.</param>
 public sealed record Pulse(int Id, Hex At, HexDir Dir, int Left);
 
-/// <summary>A sound set off by a pulse landing on its cell.</summary>
-public sealed record Hit(Hex At, SoundTile Tile);
+/// <summary>A sound set off by a pulse landing on its cell, and the effects linked to it.</summary>
+public sealed record Hit(Hex At, SoundTile Tile, IReadOnlyList<EffectTile> Effects);
 
 /// <summary>What there is to see and hear on one step.</summary>
 public sealed record Frame(int Step, IReadOnlyList<Pulse> Pulses, IReadOnlyList<Hit> Hits);
@@ -19,6 +19,9 @@ public sealed class World
 {
     private readonly Dictionary<Hex, EngineTile> _engines = new();
     private readonly Dictionary<Hex, SoundTile> _sounds = new();
+    private readonly Dictionary<Hex, EffectTile> _effects = new();
+    /// <summary>Which effect changes which sound, by their cells. There is always one of each there.</summary>
+    private readonly HashSet<(Hex Effect, Hex Sound)> _links = new();
     private List<Pulse> _pulses = new();
     private int _nextStep;
     private int _nextPulseId;
@@ -39,19 +42,22 @@ public sealed class World
 
     public int Radius { get; }
     public IReadOnlyList<Hex> Cells { get; }
-    /// <summary>A cell can hold one engine item and one sound at once.</summary>
+    /// <summary>A cell can hold one sound, and in its middle either an engine item or an effect.</summary>
     public IReadOnlyDictionary<Hex, EngineTile> Engines => _engines;
     public IReadOnlyDictionary<Hex, SoundTile> Sounds => _sounds;
+    public IReadOnlyDictionary<Hex, EffectTile> Effects => _effects;
+    public IReadOnlyCollection<(Hex Effect, Hex Sound)> Links => _links;
 
     /// <summary>Goes up whenever what is on the grid changes, so a caller can tell when to save it.</summary>
     public int Version { get; private set; }
 
     public bool Contains(Hex cell) => cell.Ring <= Radius;
 
-    /// <summary>Puts an engine item on a cell, in place of any there already.</summary>
+    /// <summary>Puts an engine item on a cell, in place of any there already, or of an effect.</summary>
     public void SetEngine(Hex cell, EngineTile tile)
     {
         if (!Contains(cell)) return;
+        RemoveEffect(cell);
         _engines[cell] = tile;
         Version++;
     }
@@ -64,10 +70,63 @@ public sealed class World
         Version++;
     }
 
-    public bool RemoveEngine(Hex cell) => Removed(_engines.Remove(cell));
-    public bool RemoveSound(Hex cell) => Removed(_sounds.Remove(cell));
+    /// <summary>Puts an effect on a cell, in place of any engine item there. In place of another effect, it takes over its links.</summary>
+    public void SetEffect(Hex cell, EffectTile tile)
+    {
+        if (!Contains(cell)) return;
+        RemoveEngine(cell);
+        _effects[cell] = tile;
+        Version++;
+    }
 
-    private bool Removed(bool any)
+    public bool RemoveEngine(Hex cell) => Changed(_engines.Remove(cell));
+
+    public bool RemoveSound(Hex cell)
+    {
+        _links.RemoveWhere(l => l.Sound == cell);
+        return Changed(_sounds.Remove(cell));
+    }
+
+    public bool RemoveEffect(Hex cell)
+    {
+        _links.RemoveWhere(l => l.Effect == cell);
+        return Changed(_effects.Remove(cell));
+    }
+
+    public bool Linked(Hex effect, Hex sound) => _links.Contains((effect, sound));
+
+    /// <summary>Links an effect to a sound, or unlinks it. Returns whether that changed anything.</summary>
+    public bool SetLinked(Hex effect, Hex sound, bool linked)
+    {
+        if (!_effects.ContainsKey(effect) || !_sounds.ContainsKey(sound)) return false;
+        return Changed(linked ? _links.Add((effect, sound)) : _links.Remove((effect, sound)));
+    }
+
+    /// <summary>Every effect linked to the sound on a cell, always in the same order. They all apply.</summary>
+    public IReadOnlyList<EffectTile> EffectsOn(Hex sound) =>
+        _links.Where(l => l.Sound == sound).OrderBy(l => l.Effect.R).ThenBy(l => l.Effect.Q).Select(l => _effects[l.Effect]).ToArray();
+
+    /// <summary>Moves a sound to a cell with none, keeping its links.</summary>
+    public void MoveSound(Hex from, Hex to)
+    {
+        if (!Contains(to) || _sounds.ContainsKey(to) || !_sounds.TryGetValue(from, out var tile)) return;
+        var effects = _links.Where(l => l.Sound == from).Select(l => l.Effect).ToList();
+        RemoveSound(from);
+        SetSound(to, tile);
+        foreach (var effect in effects) SetLinked(effect, to, true);
+    }
+
+    /// <summary>Moves an effect to a cell with nothing in its middle, keeping its links.</summary>
+    public void MoveEffect(Hex from, Hex to)
+    {
+        if (!Contains(to) || _effects.ContainsKey(to) || _engines.ContainsKey(to) || !_effects.TryGetValue(from, out var tile)) return;
+        var sounds = _links.Where(l => l.Effect == from).Select(l => l.Sound).ToList();
+        RemoveEffect(from);
+        SetEffect(to, tile);
+        foreach (var sound in sounds) SetLinked(to, sound, true);
+    }
+
+    private bool Changed(bool any)
     {
         if (any) Version++;
         return any;
@@ -97,7 +156,7 @@ public sealed class World
         _pulses = pulses;
 
         var hits = pulses.Select(p => p.At).Distinct()
-            .Where(_sounds.ContainsKey).Select(at => new Hit(at, _sounds[at])).ToList();
+            .Where(_sounds.ContainsKey).Select(at => new Hit(at, _sounds[at], EffectsOn(at))).ToList();
         return new Frame(step, pulses, hits);
     }
 

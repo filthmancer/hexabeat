@@ -23,11 +23,12 @@
                     <h2>How to play</h2>
                     <ul>
                         <li>Emitters send signals across the grid, turning back at its sides until their life runs out. Arrows send them another way. A signal landing on a sound plays it.</li>
+                        <li>An effect changes the sounds you link to it: ADSR shapes how each note swells and fades, Filter cuts its highs or lows. Drag the points on its graph. The link button picks which sounds.</li>
                         <li>Tap a tool, then a cell, or drag it there, to place one item. As you place it, drag to aim an emitter or arrow, or up and down to set a sound's pitch.</li>
                         <li>With no tool picked, tap an item for its settings, tap again for the other one on its cell, drag to move it. Drag its yellow nodes to change its directions, or a sound up or down to change its pitch.</li>
                         <li>The button beside play moves everything on by one step, sounds and all, then waits.</li>
                         <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
-                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 3 are the tools, X the trash, R turns, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
+                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 4 are the tools, X the trash, R turns, L links an effect, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
                     </ul>
                 </div>
             }
@@ -56,6 +57,10 @@
                     {
                         <EngineIcon Tile="engine" />
                     }
+                    @if (_world.Effects.TryGetValue(cell, out var effect))
+                    {
+                        <EffectIcon Tile="effect" />
+                    }
                 </g>
             }
             @* Over every cell, as a border punches out past its own. *@
@@ -68,6 +73,15 @@
                     </g>
                 }
             </g>
+            @* From each effect to the sounds it changes, bright for the one that is selected. *@
+            @foreach (var link in _world.Links)
+            {
+                var (startX, startY) = LinkStart(link.Effect, link.Sound);
+                <g @key="link" class="link @(IsLinkOf(link, _editor.Selected) ? "on" : null)">
+                    <line x1="@Invariant(startX)" y1="@Invariant(startY)" x2="@Invariant(HexShape.X(link.Sound))" y2="@Invariant(HexShape.Y(link.Sound))" />
+                    <circle cx="@Invariant(HexShape.X(link.Sound))" cy="@Invariant(HexShape.Y(link.Sound))" r=".16" />
+                </g>
+            }
             @* Round the whole cell for a sound, just the middle for an engine item, so it shows which of the two is selected. *@
             @if (_editor.Selected is { } sel)
             {
@@ -103,7 +117,15 @@
             }
         </svg>
 
-        @if (ShowsSelected is { } shown)
+        @if (_editor.Linking && _editor.Selected is { } source)
+        {
+            int links = _world.Links.Count(l => l.Effect == source.At);
+            <div class="pop entity linking" id="settings" role="dialog" aria-label="Link sounds">
+                <span>Tap or drag over sounds to link them. <b>@links linked</b></span>
+                <button type="button" @onclick="_editor.ToggleLinking">Done</button>
+            </div>
+        }
+        else if (ShowsSelected is { } shown)
         {
             <div class="pop entity @(_editor.SettingsOpen ? "open" : null)" id="settings" role="dialog" aria-label="@NameOf(shown) settings">
                 <div class="pop-head">
@@ -113,6 +135,10 @@
                         @if (shown.Layer == Layer.Engine)
                         {
                             <button type="button" class="sq" @onclick="TurnSelected" aria-label="Turn clockwise" title="Turn clockwise"><Icon Name="turn" /></button>
+                        }
+                        @if (shown.Layer == Layer.Effect)
+                        {
+                            <button type="button" class="sq" id="link" @onclick="StartLinking" aria-label="Link sounds" title="Link: pick the sounds this changes"><Icon Name="link" /></button>
                         }
                         <button type="button" class="sq" @onclick="CopySelected" aria-label="Copy" title="Copy: place another like this"><Icon Name="copy" /></button>
                         <button type="button" class="sq danger" @onclick="_editor.DeleteSelected" aria-label="Delete" title="Delete"><Icon Name="trash" /></button>
@@ -124,6 +150,10 @@
                         @if (shown.Layer == Layer.Engine)
                         {
                             @EngineFields(_world.Engines[shown.At], t => _world.SetEngine(shown.At, t))
+                        }
+                        else if (shown.Layer == Layer.Effect)
+                        {
+                            @EffectFields(_world.Effects[shown.At], t => _world.SetEffect(shown.At, t), PlayLinked)
                         }
                         else
                         {
@@ -151,6 +181,10 @@
                         else if (_editor.Tool is SoundTool s)
                         {
                             @SoundFields(_editor.Brush(s.Sound), _editor.SetBrush)
+                        }
+                        else if (_editor.Tool is EffectTool)
+                        {
+                            @EffectFields(_editor.EffectBrush, _editor.SetBrush, () => { })
                         }
                     </div>
                 }
@@ -183,6 +217,10 @@
                     {
                         @ToolButton(new SoundTool(sound), sound.Name, @<svg viewBox="-1 -1 2 2"><g class="sound" style="@PitchStyle(_editor.Brush(sound))"><path d="@Border(_editor.Brush(sound))" class="sound-border" /></g></svg>)
                     }
+                </div>
+                <div class="dock-box" role="group" aria-label="Effects">
+                    <span class="dock-name">Effects</span>
+                    @ToolButton(new EffectTool(), "Effect", @<svg viewBox="-.7 -.7 1.4 1.4"><EffectIcon Tile="_editor.EffectBrush" /></svg>)
                 </div>
             }
         </div>
@@ -298,8 +336,8 @@
     private bool ToolsShown => !_toolsHidden || _editor.Tool is not null;
     /// <summary>The selection, when its popup shows: not under a held tool, whose own settings show instead.</summary>
     private Selection? ShowsSelected => _editor.Tool is null ? _editor.Selected : null;
-    private bool ShowsBrush => _editor.Tool is EngineTool or SoundTool;
-    private string BrushName => (_editor.Tool switch { EngineTool e => e.Kind.ToString(), SoundTool s => s.Sound.Name, _ => "" }).ToLowerInvariant();
+    private bool ShowsBrush => _editor.Tool is EngineTool or SoundTool or EffectTool;
+    private string BrushName => (_editor.Tool switch { EngineTool e => e.Kind.ToString(), SoundTool s => s.Sound.Name, EffectTool => "Effect", _ => "" }).ToLowerInvariant();
 
     private static string Bool(bool b) => b ? "true" : "false";
     private static string Invariant(double d) => FormattableString.Invariant($"{d:0.###}");
@@ -311,7 +349,27 @@
 
     private static string Border(SoundTile tile) => Borders[tile.Wave];
 
-    private string NameOf(Selection s) => s.Layer == Layer.Engine ? _world.Engines[s.At].Kind.ToString() : _world.Sounds[s.At].Sound.Name;
+    private string NameOf(Selection s) => s.Layer switch
+    {
+        Layer.Engine => _world.Engines[s.At].Kind.ToString(),
+        Layer.Effect => "Effect",
+        _ => _world.Sounds[s.At].Sound.Name,
+    };
+
+    /// <summary>Where a link's line starts: off the effect's own icon.</summary>
+    private static (double X, double Y) LinkStart(Hex effect, Hex sound)
+    {
+        const double clear = .62;
+        double x = HexShape.X(effect), y = HexShape.Y(effect), dx = HexShape.X(sound) - x, dy = HexShape.Y(sound) - y, far = double.Hypot(dx, dy);
+        return far == 0 ? (x, y) : (x + dx / far * clear, y + dy / far * clear);
+    }
+
+    private static bool IsLinkOf((Hex Effect, Hex Sound) link, Selection? item) => item switch
+    {
+        { Layer: Layer.Effect } => link.Effect == item.At,
+        { Layer: Layer.Sound } => link.Sound == item.At,
+        _ => false,
+    };
 
     // ---------- Settings popups ----------
 
@@ -380,16 +438,77 @@
         <p class="hint">Plays @tile.Note. Pitch is in semitones, length in quarter notes.</p>
     };
 
+    /// <param name="hear">Plays something it changes, once a setting has settled.</param>
+    private RenderFragment EffectFields(EffectTile tile, Action<EffectTile> set, Action hear) => __builder =>
+    {
+        void SetAndHearIt(EffectTile t)
+        {
+            set(t);
+            hear();
+        }
+        void SetEnvelope(Envelope e) => SetAndHearIt(tile with { Envelope = e });
+        void SetFilter(Filter f) => SetAndHearIt(tile with { Filter = f });
+
+        <div class="switch" role="group" aria-label="Kind of effect">
+            <button type="button" aria-pressed="@Bool(tile.Kind == EffectKind.Adsr)" @onclick="() => SetAndHearIt(tile with { Kind = EffectKind.Adsr })">ADSR</button>
+            <button type="button" aria-pressed="@Bool(tile.Kind == EffectKind.Filter)" @onclick="() => SetAndHearIt(tile with { Kind = EffectKind.Filter })">Filter</button>
+        </div>
+        <EffectGraph Tile="tile" Changed="set" Dropped="hear" />
+        @if (tile is { Kind: EffectKind.Adsr, Envelope: var env })
+        {
+            <NumberField Label="Attack, ms" Value="env.Attack" Shown="@Ms(env.Attack)" Min="0" Max="Envelope.MaxTime" Changed="v => SetEnvelope(env with { Attack = v })" />
+            <NumberField Label="Decay, ms" Value="env.Decay" Shown="@Ms(env.Decay)" Min="0" Max="Envelope.MaxTime" Changed="v => SetEnvelope(env with { Decay = v })" />
+            <NumberField Label="Sustain, %" Value="env.Sustain" Shown="@Invariant(100 * env.SustainLevel)" Min="0" Max="Envelope.MaxSustain" Changed="v => SetEnvelope(env with { Sustain = v })" />
+            <NumberField Label="Release, ms" Value="env.Release" Shown="@Ms(env.Release)" Min="0" Max="Envelope.MaxTime" Changed="v => SetEnvelope(env with { Release = v })" />
+        }
+        else
+        {
+            var filter = tile.Filter;
+            <label>
+                Lets through
+                <select value="@filter.Type" @onchange="e => SetFilter(filter with { Type = Enum.Parse<FilterType>((string)e.Value!) })">
+                    <option value="@FilterType.LowPass">Low sounds</option>
+                    <option value="@FilterType.HighPass">High sounds</option>
+                    <option value="@FilterType.BandPass">A band between</option>
+                </select>
+            </label>
+            <NumberField Label="Cutoff, Hz" Value="filter.Cutoff" Shown="@Math.Round(filter.Hertz).ToString()" Min="0" Max="Filter.MaxCutoff" Changed="v => SetFilter(filter with { Cutoff = v })" />
+            <NumberField Label="Resonance" Value="filter.Resonance" Min="0" Max="Filter.MaxResonance" Changed="v => SetFilter(filter with { Resonance = v })" />
+        }
+    };
+
+    private static string Ms(int time) => Math.Round(Envelope.Ms(time)).ToString();
+
+    /// <summary>Plays the first sound linked to the selected effect, to hear what it does.</summary>
+    private void PlayLinked()
+    {
+        if (_editor.Selected is not { Layer: Layer.Effect, At: var at }) return;
+        foreach (var link in _world.Links.Where(l => l.Effect == at).OrderBy(l => (l.Sound.R, l.Sound.Q)).Take(1))
+        {
+            PlayNow(_world.Sounds[link.Sound], _world.EffectsOn(link.Sound));
+        }
+    }
+
+    private void StartLinking()
+    {
+        if (_world.Sounds.Count > 0) _editor.ToggleLinking();
+        else _ = Toast("Place a sound first, then link it to this effect.");
+    }
+
     /// <summary>Sets a sound's settings and plays it, to hear what they do.</summary>
     private void SetAndHear(SoundTile tile, Action<SoundTile> set)
     {
         set(tile);
-        PlayNow(tile);
+        PlayPlaced(tile);
     }
 
-    private void PlayNow(SoundTile tile)
+    /// <summary>Plays the sound being changed, with its effects if it is on the grid.</summary>
+    private void PlayPlaced(SoundTile tile) => PlayNow(tile,
+        (_editor.PressedSound ?? (_editor.Selected is { Layer: Layer.Sound } s ? s.At : null)) is { } at ? _world.EffectsOn(at) : Array.Empty<EffectTile>());
+
+    private void PlayNow(SoundTile tile, IReadOnlyList<EffectTile> effects)
     {
-        if (_js.Invoke<double>("hexabeat.now") >= 0) _js.InvokeVoid("hexabeat.preview", Oscillator(tile.Wave), tile.Frequency, Seconds(tile));
+        if (_js.Invoke<double>("hexabeat.now") >= 0) _js.InvokeVoid("hexabeat.preview", Oscillator(tile.Wave), tile.Frequency, Seconds(tile), ForAudio(effects, tile));
     }
 
     /// <summary>The pitch keys: the selected sound, or what the held sound tool places.</summary>
@@ -545,7 +664,7 @@
 
     private (double X, double Y) PointUnder(PointerEventArgs e)
     {
-        var p = _js.Invoke<double[]>("hexabeatUi.boardPoint", e.ClientX, e.ClientY);
+        var p = _js.Invoke<double[]>("hexabeatUi.pointIn", "board", e.ClientX, e.ClientY);
         return (p[0], p[1]);
     }
 
@@ -606,7 +725,7 @@
             double up = drag.Y - e.ClientY;
             int semitones = (int)(Math.Sign(up) * Math.Max(0, Math.Abs(up) - PitchDrag.DeadZone) / PitchDrag.PerSemitone);
             _pitchDrag = drag with { AtX = e.ClientX, AtY = e.ClientY };
-            if (_editor.DragPitch(drag.From + semitones) is { } changed) PlayNow(changed);
+            if (_editor.DragPitch(drag.From + semitones) is { } changed) PlayPlaced(changed);
         }
         else if (!_editor.Drag(CellUnder(e))) _skipRender = true;
     }
@@ -624,7 +743,7 @@
     {
         if (_editor is { Blocked: true, Selected: { } sel })
         {
-            _ = Toast(sel.Layer == Layer.Engine ? "That cell already has an engine item." : "That cell already has a sound.");
+            _ = Toast(sel.Layer == Layer.Sound ? "That cell already has a sound." : "That cell already has something in its middle.");
         }
     }
 
@@ -647,6 +766,7 @@
             case ".": StepOnce(); break;
             case "r": TurnSelected(); break;
             case "c": CopySelected(); break;
+            case "l": if (ShowsSelected is { Layer: Layer.Effect }) StartLinking(); break;
             case "+" or "=": StepPitch(1); break;
             case "-": StepPitch(-1); break;
             case "x": _editor.Pick(new TrashTool()); break;
@@ -657,7 +777,7 @@
                 break;
             case ['A', 'r', 'r', 'o', 'w', .. var way]: Arrow(way, shift); break;
             default:
-                var tools = Enum.GetValues<EngineKind>().Select(k => (Tool)new EngineTool(k)).Concat(Sound.All.Select(s => new SoundTool(s)));
+                var tools = Enum.GetValues<EngineKind>().Select(k => (Tool)new EngineTool(k)).Concat(Sound.All.Select(s => new SoundTool(s))).Append(new EffectTool());
                 if (tools.ElementAtOrDefault(key[0] - '1') is { } tool) _editor.Pick(tool);
                 break;
         }
@@ -732,15 +852,17 @@
         SaveGrid();
         // It stays put while its item is dragged, and catches up when that is let go.
         if (_editor.Moving) return;
-        object? what = ShowsSelected is { } sel ? (sel, _editor.SettingsOpen, WaysOf(sel)) : ShowsBrush ? (_editor.Tool, _editor.BrushOpen) : null;
+        object? what = _editor.Linking ? "linking" : ShowsSelected is { } sel ? (sel, _editor.SettingsOpen, WaysOf(sel), KindOf(sel)) : ShowsBrush ? (_editor.Tool, _editor.BrushOpen) : null;
         if (Equals(what, _placedFor)) return;
         _placedFor = what;
-        if (ShowsSelected is { At: var at }) _js.InvokeVoid("hexabeatUi.placeByCell", HexShape.X(at), HexShape.Y(at), _editor.Directed is not null);
+        if (!_editor.Linking && ShowsSelected is { At: var at }) _js.InvokeVoid("hexabeatUi.placeByCell", HexShape.X(at), HexShape.Y(at), _editor.Directed is not null);
         else if (what is not null) _js.InvokeVoid("hexabeatUi.placeByTools");
     }
 
     /// <summary>How many directions a selection has, which the height of its popup goes by.</summary>
     private int WaysOf(Selection sel) => sel.Layer == Layer.Engine ? _world.Engines[sel.At].Ways.Count : 0;
+
+    private EffectKind? KindOf(Selection sel) => sel.Layer == Layer.Effect ? _world.Effects[sel.At].Kind : null;
 
     private async Task RunClock()
     {
@@ -784,10 +906,15 @@
     private void Advance()
     {
         var frame = _world.Advance();
-        foreach (var hit in frame.Hits) _js.InvokeVoid("hexabeat.play", Oscillator(hit.Tile.Wave), hit.Tile.Frequency, Seconds(hit.Tile), _nextStepAt);
+        foreach (var hit in frame.Hits) _js.InvokeVoid("hexabeat.play", Oscillator(hit.Tile.Wave), hit.Tile.Frequency, Seconds(hit.Tile), _nextStepAt, ForAudio(hit.Effects, hit.Tile));
         _ahead.Enqueue((_nextStepAt, frame));
         _nextStepAt += StepSeconds;
     }
+
+    /// <summary>Effects as index.html takes them: an envelope as its points, a filter as its settings.</summary>
+    private object[] ForAudio(IReadOnlyList<EffectTile> effects, SoundTile tile) => effects.Select(e => e.Kind == EffectKind.Adsr
+        ? (object)new { points = e.Envelope.Points(Seconds(tile)).Select(p => new[] { p.At, p.Level }) }
+        : new { type = e.Filter.Type.ToString().ToLowerInvariant(), hertz = e.Filter.Hertz, q = e.Filter.Type == FilterType.BandPass ? e.Filter.Ratio : e.Filter.Resonance }).ToArray();
 
     private double Seconds(SoundTile tile) => tile.Quarters * 60 / _settings.Bpm;
 

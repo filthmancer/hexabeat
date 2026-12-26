@@ -13,6 +13,7 @@
     --focus: #3b82f6;
     --danger: #e5484d;
     --play: #37d67a;
+    --effect: #2dd4bf;
     --pitch-low: #a63df5;
     --pitch-high: #7dd3fc;
     --sign: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
@@ -76,6 +77,12 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .floor { fill: var(--floor); }
 .engine-core { fill: var(--accent); }
 .engine-line { fill: none; stroke: var(--accent); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
+.effect-line { fill: none; stroke: var(--effect); stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; }
+/* An effect and a sound it changes. */
+.link { pointer-events: none; opacity: .3; }
+.link.on { opacity: 1; }
+.link line { stroke: var(--effect); stroke-width: .07; stroke-dasharray: .2 .17; }
+.link circle { fill: var(--effect); }
 .sound-border { fill: none; stroke: var(--sound); stroke-width: .1; pointer-events: none; }
 
 /* A signal on a cell, fading over the step it is there. */
@@ -110,6 +117,13 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .dock-box .sq { width: 30px; height: 30px; }
 .dock-name { position: absolute; left: 1px; bottom: 100%; margin-bottom: 4px; font: 11px var(--mono); color: var(--text-dim); white-space: nowrap; pointer-events: none; }
 .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 8px; }
+@media (max-width: 359px) {
+    .dock { gap: 3px; }
+    .dock .dock-box { padding: 3px; gap: 2px; }
+    .dock .dock-box .sq { width: 26px; }
+    .dock .dock-name { font-size: 9px; }
+    .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 3px; }
+}
 .dock-play { position: absolute; z-index: 5; right: 0; bottom: 0; }
 .dock-play .play { background: var(--play); border-color: var(--play); color: var(--void); }
 .dock-play .dock-name { left: auto; right: 1px; }
@@ -119,7 +133,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .tool.trash { border-color: var(--danger); }
 .tool.trash svg { width: 16px; height: 16px; }
 .tool.trash[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
-.tool[aria-pressed="true"] { --accent: #8a6200; }
+.tool[aria-pressed="true"] { --accent: #8a6200; --effect: #0f766e; }
 .tool[aria-pressed="true"] .sound { filter: brightness(.6); }
 /* A tool on its way to a cell, just above the finger. */
 .ghost { position: fixed; z-index: 20; pointer-events: none; transform: translate(-50%, -120%); padding: 6px; border-radius: 6px;
@@ -153,6 +167,20 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .pop.open:has(.way) { width: max(204px, calc(var(--tile, 32px) * 4)); }
 .add-way { display: flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 8px; font-size: 12px; }
 .add-way .icon { width: 10px; height: 10px; }
+/* What to do while an effect is being linked. */
+.pop.linking { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 10px; max-width: 100%; font-size: 12px; line-height: 1.35; color: var(--text-dim); }
+.linking b { font-weight: 600; color: var(--text); white-space: nowrap; }
+.linking button { flex: none; height: 30px; padding: 0 12px; font-size: 12px; }
+.switch { display: flex; }
+.switch button { flex: 1; height: 30px; padding: 0; font-size: 12px; }
+.switch button:first-child { border-radius: 6px 0 0 6px; border-right: 0; }
+.switch button:last-child { border-radius: 0 6px 6px 0; }
+.graph { display: block; flex: none; width: 100%; aspect-ratio: 2; background: var(--void); border-radius: 6px; touch-action: none; cursor: grab; }
+.graph-line { fill: none; stroke: var(--effect); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.graph-guide { stroke: var(--line); }
+.graph-node { fill: var(--effect); stroke: var(--void); stroke-width: 2; }
+.graph-node.held { fill: var(--text); }
+.pop.open:has(.graph) { width: 240px; }
 .hint { margin: 0; font-size: 12px; line-height: 1.35; color: var(--text-dim); }
 
 /* A number: a label beside two flush buttons, minus and plus, with the value over the seam. */
