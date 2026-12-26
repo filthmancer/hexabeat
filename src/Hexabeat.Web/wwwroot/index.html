@@ -27,7 +27,7 @@
     <script>
         // The audio output. What to play and when is decided in C# (BeatView.razor).
         window.hexabeat = (() => {
-            let ctx, out, master, previewed, volume = 1;
+            let ctx, out, master, speaker, previewed, volume = 1;
             // Browsers only let sound start from a tap or key press. Safari also stops it after a call or a
             // spell in the background, so every tap makes sure it is running.
             const wake = () => {
@@ -39,9 +39,18 @@
                     out = ctx.createDynamicsCompressor();
                     master = ctx.createGain();
                     master.gain.value = volume;
-                    out.connect(master).connect(ctx.destination);
+                    out.connect(master);
+                    if (navigator.vendor.startsWith("Apple") && navigator.platform === "MacIntel") {
+                        // Safari 27 on a Mac is reported to play silence from some audio contexts that say they are
+                        // running, while the same sound sent through an audio element is heard.
+                        const stream = ctx.createMediaStreamDestination();
+                        master.connect(stream);
+                        speaker = new Audio();
+                        speaker.srcObject = stream.stream;
+                    } else master.connect(ctx.destination);
                 }
                 if (ctx.state !== "running") ctx.resume().catch(() => { });
+                if (speaker?.paused) speaker.play().catch(() => { });
             };
             // Touches on the board make no clicks, so the lift of the finger counts too.
             for (const type of ["click", "pointerup", "touchend", "keydown"]) document.addEventListener(type, wake, true);
