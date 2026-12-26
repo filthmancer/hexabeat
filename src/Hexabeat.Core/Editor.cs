@@ -43,8 +43,8 @@ public sealed class Editor
 
     public Tool? Tool { get; private set; }
     public Selection? Selected { get; private set; }
-    /// <summary>Whether the held tool's settings show.</summary>
-    public bool BrushOpen { get; private set; }
+    /// <summary>Whether the held tool's settings show under its name. They do each time one is picked.</summary>
+    public bool BrushOpen { get; set; }
     /// <summary>Whether a selected item's settings show under its name. One setting for every item.</summary>
     public bool SettingsOpen { get; set; }
     /// <summary>The selection is being dragged.</summary>
@@ -63,15 +63,14 @@ public sealed class Editor
     public void SetBrush(SoundTile tile) => _soundBrushes[tile.Sound] = tile;
 
     /// <summary>
-    /// A tap on a tool. Tapping the held tool again shows or hides its settings. The trash deletes the
-    /// selection if there is one, and is otherwise a tool like the others.
+    /// A tap on a tool. Tapping the held tool puts it down. The trash deletes the selection if there is one,
+    /// and is otherwise a tool like the others.
     /// </summary>
     public void Pick(Tool tool)
     {
-        if (tool is TrashTool && Selected is not null) DeleteSelected();
-        else if (Tool != tool) { Tool = tool; BrushOpen = true; Selected = null; }
-        else if (tool is TrashTool) Tool = null;
-        else BrushOpen = !BrushOpen;
+        if (Tool == tool) PutDown();
+        else if (tool is TrashTool && Selected is not null) DeleteSelected();
+        else { Tool = tool; BrushOpen = true; Selected = null; }
     }
 
     public void PutDown() => Tool = null;
