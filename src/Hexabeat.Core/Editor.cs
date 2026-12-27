@@ -63,7 +63,7 @@ public sealed class Editor
             _selected = value;
         }
     }
-    /// <summary>The selected effect or cup is being linked: pressing sounds, or filters for an ADSR, or emitters and effects for a cup, links or unlinks them.</summary>
+    /// <summary>The selected effect or cup is being linked: pressing sounds, or filters for an ADSR, or emitters, pauses and effects for a cup, links or unlinks them.</summary>
     public bool Linking { get; private set; }
     /// <summary>Whether the held tool's settings show under its name. They do each time one is picked, but for the effect.</summary>
     public bool BrushOpen { get; set; }

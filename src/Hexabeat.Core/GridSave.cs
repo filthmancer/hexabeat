@@ -13,7 +13,8 @@ public static class GridSave
     /// <summary>A cell that is not as it is on a new grid.</summary>
     private sealed record Switched(int Q, int R, bool Enabled);
     private sealed record Engine(int Q, int R, string? Kind, List<Facing?>? Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife, bool Sequential = false, int Rest = 0,
-        int Fill = EngineTile.DefaultFill, int Decay = EngineTile.DefaultDecay, bool StaysFull = false, List<Cell?>? Links = null, int? BeatUnit = null);
+        int Fill = EngineTile.DefaultFill, int Decay = EngineTile.DefaultDecay, bool StaysFull = false, List<Cell?>? Links = null, int? BeatUnit = null,
+        int HoldMin = EngineTile.DefaultHold, int HoldMax = EngineTile.DefaultHold);
     private sealed record Facing(string? Dir, int Weight = 1);
     /// <param name="Length">Only in older saves, which have no <paramref name="Beats"/>: the length in sixteenth notes.</param>
     private sealed record Note(int Q, int R, string? Sound, int Pitch = 0, int? Beats = null, string? Wave = null, string? Drum = null,
@@ -28,7 +29,8 @@ public static class GridSave
     public static string Write(World world) => JsonSerializer.Serialize(new Grid(
         world.Engines.Select(e => (Engine?)new Engine(e.Key.Q, e.Key.R, e.Value.Kind.ToString(),
             e.Value.Ways.Select(w => (Facing?)new Facing(w.Dir.ToString(), w.Weight)).ToList(), e.Value.Every, e.Value.Offset, e.Value.Life, e.Value.Sequential, e.Value.Rest,
-            e.Value.Fill, e.Value.Decay, e.Value.StaysFull, world.Pours.Where(p => p.Cup == e.Key).Select(p => (Cell?)new Cell(p.Target.Q, p.Target.R)).ToList(), e.Value.BeatUnit)).ToList(),
+            e.Value.Fill, e.Value.Decay, e.Value.StaysFull, world.Pours.Where(p => p.Cup == e.Key).Select(p => (Cell?)new Cell(p.Target.Q, p.Target.R)).ToList(), e.Value.BeatUnit,
+            e.Value.HoldMin, e.Value.HoldMax)).ToList(),
         world.Sounds.Select(s => (Note?)new Note(s.Key.Q, s.Key.R, s.Value.Sound.Id, s.Value.Pitch, s.Value.Length, s.Value.Wave.ToString(), s.Value.Drum.ToString())).ToList(),
         world.Effects.Select(e => (Effect?)new Effect(e.Key.Q, e.Key.R, e.Value.Kind.ToString(), e.Value.Envelope,
             new(e.Value.Filter.Type.ToString(), e.Value.Filter.Cutoff, e.Value.Filter.Resonance, e.Value.Filter.Sweep, e.Value.Filter.Full),
@@ -70,12 +72,14 @@ public static class GridSave
                 if (w is not null && Known(w.Dir, out HexDir dir) && ways.All(x => x.Dir != dir)) ways.Add(new(dir, Math.Clamp(w.Weight, 1, Way.MaxWeight)));
             }
             if (ways.Count == 0) continue;
+            int holdMax = Math.Clamp(e.HoldMax, 0, EngineTile.MaxHold);
             int every = Math.Clamp(e.Every, 1, EngineTile.MaxEvery);
             world.SetEngine(new(e.Q, e.R), new EngineTile(kind, kind == EngineKind.Arrow ? ways.ToArray() : new[] { ways[0] },
                 every, Math.Clamp(e.Offset, 0, every - 1), Math.Clamp(e.Life, 1, EngineTile.MaxLife), kind == EngineKind.Arrow && e.Sequential,
                 Math.Clamp(InBeats(e.Rest, unit), 0, EngineTile.MaxRest),
                 Math.Clamp(e.Fill, 1, EngineTile.FullCup), Math.Clamp(Rounded(e.Decay * unit / (double)World.BeatUnit), 0, EngineTile.FullCup), e.StaysFull,
-                Array.Find(EngineTile.BeatUnits, b => b == (e.BeatUnit ?? unit)) is > 0 and var own ? own : World.BeatUnit));
+                Array.Find(EngineTile.BeatUnits, b => b == (e.BeatUnit ?? unit)) is > 0 and var own ? own : World.BeatUnit,
+                Math.Clamp(e.HoldMin, 0, holdMax), holdMax));
         }
         foreach (var s in grid?.Sounds ?? new())
         {

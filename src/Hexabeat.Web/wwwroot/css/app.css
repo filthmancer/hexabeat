@@ -101,6 +101,8 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 /* A signal on a cell, fading over the step it is there. */
 .pulse { fill: var(--pulse); animation: pulse ease-out both; }
 @keyframes pulse { from { opacity: .75; } to { opacity: .12; } }
+/* One that a pause is holding, which stays lit until it is let go. */
+.pulse.held { animation: none; opacity: .5; }
 /* A sound going off. Faint enough for its border to be seen jiggling over it, unless motion is off and it does not. */
 .hit { fill: var(--sound); animation: hit .5s ease-out both; }
 @keyframes hit { from { opacity: var(--flash, .45); } to { opacity: 0; } }

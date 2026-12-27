@@ -5,7 +5,15 @@ namespace Hexabeat.Core;
 /// <param name="Left">Cells it has still to move before it dies.</param>
 /// <param name="BeatSteps">Steps it spends on each cell.</param>
 /// <param name="Landed">The step it came to its cell on. It only does anything there on that one.</param>
-public sealed record Pulse(int Id, Hex At, HexDir Dir, int Left, int BeatSteps, int Landed);
+/// <param name="Leaves">The step it leaves its cell on, or <see cref="Waiting"/>. That is a beat after it landed, unless a pause holds it.</param>
+public sealed record Pulse(int Id, Hex At, HexDir Dir, int Left, int BeatSteps, int Landed, int Leaves)
+{
+    /// <summary>It is on a pause until a cup lets it go.</summary>
+    public const int Waiting = int.MaxValue;
+
+    /// <summary>Whether a pause is holding it on a step. Once let go, it still has a beat to spend on its cell, as on any other.</summary>
+    public bool HeldOn(int step) => Leaves - step > BeatSteps;
+}
 
 /// <summary>A sound set off by a pulse landing on its cell, and the effects linked to it.</summary>
 public sealed record Hit(Hex At, SoundTile Tile, IReadOnlyList<AppliedEffect> Effects);
@@ -41,7 +49,7 @@ public sealed class World
     /// the link is kept, so switching an effect over and back leaves it as it was.
     /// </summary>
     private readonly HashSet<(Hex Envelope, Hex Filter)> _sweeps = new();
-    /// <summary>Which cup sets off which emitter or moves which effect. There is always one of each there.</summary>
+    /// <summary>Which cup sets off which emitter or pause, or moves which effect. There is always one of each there.</summary>
     private readonly HashSet<(Hex Cup, Hex Target)> _pours = new();
     /// <summary>How full each cup is that is not empty.</summary>
     private readonly Dictionary<Hex, double> _levels = new();
@@ -191,10 +199,10 @@ public sealed class World
         return cups.Count == 0 ? 1 : _effects[effect].Envelope.HeightAt(Math.Min(1, cups.Sum(LevelOf) / EngineTile.FullCup));
     }
 
-    /// <summary>The cups linked to emitters and effects.</summary>
+    /// <summary>The cups linked to emitters, pauses and effects.</summary>
     public IReadOnlyCollection<(Hex Cup, Hex Target)> Pours => _pours;
 
-    /// <summary>The cups linked to an emitter or effect, always in the same order. Several on an effect add up, to no more than one full one.</summary>
+    /// <summary>The cups linked to an emitter, pause or effect, always in the same order. Several on an effect add up, to no more than one full one.</summary>
     public IEnumerable<Hex> CupsOn(Hex target) => _pours.Where(p => p.Target == target).Select(p => p.Cup).OrderBy(c => (c.R, c.Q));
 
     /// <summary>How full a cup is, 0 to <see cref="EngineTile.FullCup"/>.</summary>
@@ -203,9 +211,9 @@ public sealed class World
     private bool IsKind(Hex cell, EngineKind kind) => _engines.TryGetValue(cell, out var tile) && tile.Kind == kind;
 
     /// <summary>Whether these cells hold a cup and something for it to set off or move.</summary>
-    public bool CanPour(Hex cup, Hex target) => IsKind(cup, EngineKind.Cup) && (IsKind(target, EngineKind.Emitter) || _effects.ContainsKey(target));
+    public bool CanPour(Hex cup, Hex target) => IsKind(cup, EngineKind.Cup) && (IsKind(target, EngineKind.Emitter) || IsKind(target, EngineKind.Pause) || _effects.ContainsKey(target));
 
-    /// <summary>Links a cup to an emitter or effect, or unlinks it. Returns whether that changed anything.</summary>
+    /// <summary>Links a cup to an emitter, pause or effect, or unlinks it. Returns whether that changed anything.</summary>
     public bool SetPouring(Hex cup, Hex target, bool linked) =>
         CanPour(cup, target) && Changed(linked ? _pours.Add((cup, target)) : _pours.Remove((cup, target)));
 
@@ -276,18 +284,20 @@ public sealed class World
     /// <summary>
     /// One step. Of the pulses that have been on their cell for a beat of their own, those at the end of their life go and the others move a cell, or back the way they came if the next is disabled or off the grid,
     /// and emitters on enabled cells whose turn it is start a pulse on their own cell. The rest is only for pulses that came to their cell on this step. Those on an arrow are pointed one of its ways, at random or the next in turn. Those on a kill
-    /// that is not resting go no further. Each on a cup adds to it, and one that fills up sets off the emitters linked to it, which otherwise keep quiet.
+    /// that is not resting go no further. Each on a cup adds to it, and one that fills up sets off the emitters linked to it, which otherwise keep quiet,
+    /// and lets go of what the pauses linked to it hold. Those on a pause are held for a time, or until then.
     /// Then each cell one landed on sets off its sound, once however many did.
     /// </summary>
     public Frame Advance()
     {
         int step = _nextStep++;
+        for (int i = 0; i < _pulses.Count; i++) _pulses[i] = Unheld(_pulses[i], step);
         var pulses = _pulses.Where(p => p.Left > 0 || !IsDue(p, step)).Select(p => IsDue(p, step) ? Move(p, step) : p).ToList();
         foreach (var (cell, tile) in _engines)
         {
             if (tile.Kind == EngineKind.Emitter && tile.EmitsOn(step) && !CupsOn(cell).Any()) Emit(cell, tile, pulses, step);
         }
-        var cups = FillCups(pulses, step);
+        var cups = FillCups(pulses, step, out var opened);
         // Before any kill this step, so signals that land on one together all die.
         var resting = _killedOn.Where(k => step - k.Value <= _engines[k.Key].Rest * StepsPerBeat).Select(k => k.Key).ToHashSet();
         for (int i = 0; i < pulses.Count; i++)
@@ -303,10 +313,17 @@ public sealed class World
                 pulses[i] = pulses[i] with { Left = 0 };
                 _killedOn[at] = step;
             }
+            else if (tile.Kind == EngineKind.Pause)
+            {
+                // One that lands just as a cup lets the others go is let go with them.
+                if (!CupsOn(at).Any()) pulses[i] = pulses[i] with { Leaves = pulses[i].Leaves + _random.Next(tile.HoldMin, tile.HoldMax + 1) * pulses[i].BeatSteps };
+                else if (!opened.Contains(at)) pulses[i] = pulses[i] with { Leaves = Pulse.Waiting };
+            }
         }
         // Pulses on the same cell going the same way in time with each other sound as one, so only the one with longest to live goes on.
-        // However many emitters there are, that keeps the number of pulses down.
-        pulses = pulses.OrderByDescending(p => p.Left).DistinctBy(p => (p.At, p.Dir, p.BeatSteps, p.Landed)).ToList();
+        // However many emitters there are, and however long a pause waits for its cup, that keeps the number of pulses down.
+        pulses = pulses.OrderByDescending(p => p.Left).GroupBy(p => (p.At, p.Dir, p.BeatSteps, p.Leaves))
+            .Select(g => g.First() with { Landed = g.Max(p => p.Landed) }).ToList();
         _pulses = pulses;
 
         var hits = pulses.Where(p => p.Landed == step).Select(p => p.At).Distinct()
@@ -318,12 +335,14 @@ public sealed class World
 
     private void Emit(Hex cell, EngineTile emitter, List<Pulse> pulses, int step)
     {
-        if (IsEnabled(cell)) pulses.Add(new Pulse(_nextPulseId++, cell, emitter.Dir, emitter.Life, emitter.BeatSteps, step));
+        if (IsEnabled(cell)) pulses.Add(new Pulse(_nextPulseId++, cell, emitter.Dir, emitter.Life, emitter.BeatSteps, step, step + emitter.BeatSteps));
     }
 
-    /// <summary>Fills every cup by the pulses landing on it, and adds those of the emitters that sets off. They start on their own cells, so never fill another.</summary>
-    private Dictionary<Hex, CupBeat> FillCups(List<Pulse> pulses, int step)
+    /// <summary>Fills every cup by the pulses landing on it, and adds those of the emitters that sets off. They start on their own cells, so never fill another. Pulses held on the pauses it sets off leave a beat later, in time with those.</summary>
+    /// <param name="opened">The pauses set off.</param>
+    private Dictionary<Hex, CupBeat> FillCups(List<Pulse> pulses, int step, out HashSet<Hex> opened)
     {
+        opened = new();
         var landed = pulses.Where(p => p.Landed == step).ToLookup(p => p.At);
         var cups = new Dictionary<Hex, CupBeat>();
         foreach (var (cell, tile) in _engines)
@@ -340,8 +359,14 @@ public sealed class World
             if (!full || was == EngineTile.FullCup) continue;
             foreach (var (_, target) in _pours.Where(p => p.Cup == cell))
             {
-                if (_engines.TryGetValue(target, out var emitter)) Emit(target, emitter, pulses, step);
+                if (!_engines.TryGetValue(target, out var set)) continue;
+                if (set.Kind == EngineKind.Pause) opened.Add(target);
+                else Emit(target, set, pulses, step);
             }
+        }
+        for (int i = 0; i < pulses.Count; i++)
+        {
+            if (pulses[i].Leaves == Pulse.Waiting && opened.Contains(pulses[i].At)) pulses[i] = pulses[i] with { Leaves = step + pulses[i].BeatSteps };
         }
         return cups;
     }
@@ -354,13 +379,21 @@ public sealed class World
         return arrow.Ways[turn].Dir;
     }
 
-    private static bool IsDue(Pulse p, int step) => step >= p.Landed + p.BeatSteps;
+    /// <summary>A pulse whose pause has gone, or has no cup left to wait for, leaves on the next of its own beats. Any other is as it was.</summary>
+    private Pulse Unheld(Pulse p, int step)
+    {
+        if (!p.HeldOn(step - 1) || (IsKind(p.At, EngineKind.Pause) && (p.Leaves != Pulse.Waiting || CupsOn(p.At).Any()))) return p;
+        int late = (step - p.Landed) % p.BeatSteps;
+        return p with { Leaves = late == 0 ? step : step + p.BeatSteps - late };
+    }
+
+    private static bool IsDue(Pulse p, int step) => step >= p.Leaves;
 
     private Pulse Move(Pulse p, int step)
     {
         var dir = IsEnabled(p.At.Step(p.Dir)) ? p.Dir : p.Dir.Opposite();
         var to = p.At.Step(dir);
         // Shut in on both sides, it turns round where it is.
-        return p with { At = IsEnabled(to) ? to : p.At, Dir = dir, Left = p.Left - 1, Landed = step };
+        return p with { At = IsEnabled(to) ? to : p.At, Dir = dir, Left = p.Left - 1, Landed = step, Leaves = step + p.BeatSteps };
     }
 }
