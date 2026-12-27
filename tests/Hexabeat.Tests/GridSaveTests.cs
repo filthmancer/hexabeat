@@ -15,6 +15,7 @@ public class GridSaveTests
         _world.SetEngine(new(1, 1), new EngineTile(EngineKind.Kill) with { Rest = 12 });
         _world.SetSound(new(0, 0), new SoundTile(Sound.Tone, -7, 10, Wave.Saw));
         _world.SetSound(new(1, 0), new SoundTile(Sound.Drum, 4, 1, Drum: Drum.Snare));
+        _world.SetSound(new(2, 0), new SoundTile(Sound.Guitar, -24, 6));
 
         var back = new World(3);
         GridSave.Read(back, GridSave.Write(_world), 8);

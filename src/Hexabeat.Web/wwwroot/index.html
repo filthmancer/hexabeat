@@ -81,6 +81,39 @@
                 osc.connect(to);
                 return [osc];
             };
+            // A plucked string ringing until it is silent, by its frequency. Each is worked out once, the first time it is played.
+            const strings = new Map();
+            const string = frequency => {
+                let buffer = strings.get(frequency);
+                if (buffer) return buffer;
+                const rate = ctx.sampleRate, turn = 2 * Math.PI / rate;
+                // How fast an overtone dies away, in powers of e a second: the higher it is the sooner, so the note starts bright and mellows.
+                const fade = hertz => 1 + hertz / 400;
+                const samples = new Float32Array(Math.ceil(rate * 7 / fade(frequency)));
+                for (let n = 1; ; n++) {
+                    // A stiff string's overtones are a little sharp.
+                    const hertz = n * frequency * Math.sqrt(1 + .00006 * n * n);
+                    if (hertz > Math.min(7000, rate / 2)) break;
+                    // What there is of each when a string is plucked a fifth of the way along.
+                    const level = Math.sin(n * Math.PI * .21) / n;
+                    // The quieter it starts, the sooner it is too quiet to matter.
+                    const length = Math.min(samples.length, rate * (7 + Math.log(Math.abs(level))) / fade(hertz));
+                    // Each sample of a fading sine comes from the two before it, which is far quicker than asking for sines.
+                    const keep = Math.exp(-fade(hertz) / rate), by = 2 * keep * Math.cos(turn * hertz);
+                    let before = 0, value = level * keep * Math.sin(turn * hertz);
+                    for (let i = 1; i < length; i++) {
+                        samples[i] += value;
+                        [before, value] = [value, by * value - keep * keep * before];
+                    }
+                }
+                // As loud as each other, going by how each starts.
+                const start = samples.subarray(0, Math.round(rate * .2));
+                const loudness = Math.sqrt(start.reduce((sum, v) => sum + v * v, 0) / start.length);
+                buffer = ctx.createBuffer(1, samples.length, rate);
+                buffer.copyToChannel(samples.map(v => v / loudness), 0);
+                strings.set(frequency, buffer);
+                return buffer;
+            };
             // Each voice connects what it is made of and returns its sources, for play to start and stop. Dying away is
             // left to play, so a drum's length, or an envelope in its place, works as it does for a tone. peak evens out how loud they are,
             // and hold keeps it up for the seconds before it starts to die away.
@@ -130,6 +163,15 @@
                     peak: .7, attack: .001, make: (frequency, at, to) => {
                         const source = noise();
                         filtered(source, "bandpass", frequency, .5).connect(to);
+                        return [source];
+                    },
+                },
+                // A string dies away by itself, so it is left to ring for the first half of its length, then damped.
+                guitar: {
+                    peak: .13, attack: .001, hold: Infinity, make: (frequency, at, to) => {
+                        const source = ctx.createBufferSource();
+                        source.buffer = string(frequency);
+                        source.connect(to);
                         return [source];
                     },
                 },
@@ -209,7 +251,7 @@
                 // What a cutoff moves would otherwise be kept for good, long after the note.
                 if (following.length) sources[0].onended = () => { for (const [source, param] of following) source.disconnect(param); };
                 for (const source of sources) {
-                    if (source.buffer) source.start(at, Math.random() * source.buffer.duration);
+                    if (source.loop) source.start(at, Math.random() * source.buffer.duration);
                     else source.start(at);
                     source.stop(at + seconds);
                 }
@@ -281,6 +323,7 @@
             // The jiggle of a sound's border as it goes off. Each point of it moves by itself, so the shape bends
             // rather than grows: a sine wobbles like jelly, and a saw is broken up into rough edges that jump about.
             // Of the drums, a bass gives like a skin, a clap's lines beat together, a snare rattles and noise scatters.
+            // A guitar's strings swing.
             const jiggling = new Map(), calm = matchMedia("(prefers-reduced-motion: reduce)");
             const attack = .04;
             /** Moves each point of a path out from the middle, by a part of how far out it is, and along round it. */
@@ -326,6 +369,12 @@
                     seconds: .4,
                     // The outer line of each side in and the inner one out, and back.
                     shape: (d, level, now, me) => bend(d, (a, i, far) => [(far > .72 ? -1 : 1) * level * .22 * Math.cos((now - me.start) * 2 * Math.PI * 9)]),
+                },
+                Guitar: {
+                    seconds: .7,
+                    // Each side of each string swings between its corners, which stay put, out of step with the strings beside it.
+                    shape: (d, level, now, me) => bend(d, (a, i) =>
+                        [level * .13 * Math.sin(Math.PI * (i % 8) / 8) * Math.cos((now - me.start) * 2 * Math.PI * 8 + 2 * Math.floor(i / 48))]),
                 },
                 Snare: {
                     seconds: .4,

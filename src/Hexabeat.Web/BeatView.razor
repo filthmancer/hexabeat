@@ -22,7 +22,7 @@
                 <div class="help" id="help">
                     <h2>How to play</h2>
                     <ul>
-                        <li>Emitters send signals across the grid, turning back at its sides and at disabled cells until their life runs out. Each has its own beat unit, which is the speed it and its signals go at. Arrows send them another way, at random or in order. A kill ends them, and can rest after each one, letting signals pass. A cup fills with each signal that lands on it, and drains over time. A signal landing on a sound plays it: a tone, or a drum, which can be a bass, clap, snare or noise.</li>
+                        <li>Emitters send signals across the grid, turning back at its sides and at disabled cells until their life runs out. Each has its own beat unit, which is the speed it and its signals go at. Arrows send them another way, at random or in order. A kill ends them, and can rest after each one, letting signals pass. A cup fills with each signal that lands on it, and drains over time. A signal landing on a sound plays it: a tone, a drum, which can be a bass, clap, snare or noise, or a guitar.</li>
                         <li>An effect changes the sounds you link to it: ADSR shapes how each note swells and fades, Filter cuts its highs or lows. Drag the points on its graph. The link button picks which sounds. Link an ADSR to a filter and it sweeps the cutoff.</li>
                         <li>Link a cup to an emitter, and the emitter fires each time the cup is full, instead of on its beats. Link it to a filter, and the cutoff moves with the level in the cup, between two points on the filter's graph. Link it to an ADSR, and the notes grow louder as it fills.</li>
                         <li>Tap a tool, then a cell, or drag it there, to place one item. As you place it, drag to aim an emitter or arrow, or up and down to set a sound's pitch.</li>
@@ -30,7 +30,7 @@
                         <li>The button beside play moves everything on by one beat of 1/8, sounds and all, then waits.</li>
                         <li>The trash deletes the selected item, or clears cells if nothing is selected.</li>
                         <li>The button above the trash enables and disables cells: tap one, or drag over several.</li>
-                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 7 are the tools, X the trash, E enables or disables cells, R turns, L links an effect or cup, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
+                        <li class="keys">Keys: arrows and Enter use the board, Shift and arrows move the selected item. 1 to 8 are the tools, X the trash, E enables or disables cells, R turns, L links an effect or cup, + and - change pitch, C copies, Delete deletes, Space plays, . plays one step, Esc backs out.</li>
                     </ul>
                 </div>
             }
@@ -269,7 +269,7 @@
     }
     @if (_pitchDrag is { Decided: true } pitching && _editor.PressedSound is { } pitched && _world.Sounds.TryGetValue(pitched, out var tuned))
     {
-        <div class="ghost pitch-tag" style="left: @(Invariant(pitching.AtX))px; top: @(Invariant(pitching.AtY))px">@PitchText(tuned) @if (tuned.Sound == Sound.Tone) { <span>@tuned.Note</span> }</div>
+        <div class="ghost pitch-tag" style="left: @(Invariant(pitching.AtX))px; top: @(Invariant(pitching.AtY))px">@PitchText(tuned) @if (tuned.HasNote) { <span>@tuned.Note</span> }</div>
     }
     @if (_toast is not null)
     {
@@ -325,6 +325,7 @@
     private static readonly string WholeCellPoints = HexShape.Points(1);
     private static readonly Dictionary<Wave, string> Borders = Enum.GetValues<Wave>().ToDictionary(w => w, HexShape.Border);
     private static readonly Dictionary<Drum, string> DrumBorders = Enum.GetValues<Drum>().ToDictionary(d => d, HexShape.Border);
+    private static readonly string GuitarBorder = HexShape.GuitarBorder();
     private static readonly string MiddlePoints = HexShape.Points(.66);
     private static readonly (HexDir Dir, string Name)[] Directions =
     {
@@ -385,10 +386,10 @@
 
     private string? OffClass(Hex cell) => _world.IsEnabled(cell) ? null : "off";
 
-    private static string Border(SoundTile tile) => tile.Sound == Sound.Drum ? DrumBorders[tile.Drum] : Borders[tile.Wave];
+    private static string Border(SoundTile tile) => tile.Sound == Sound.Guitar ? GuitarBorder : tile.Sound == Sound.Drum ? DrumBorders[tile.Drum] : Borders[tile.Wave];
 
     /// <summary>What a sound's border is drawn as, which app.css and its jiggle in index.html go by.</summary>
-    private static string Look(SoundTile tile) => tile.Sound == Sound.Drum ? tile.Drum.ToString() : tile.Wave.ToString();
+    private static string Look(SoundTile tile) => tile.Sound == Sound.Guitar ? "Guitar" : tile.Sound == Sound.Drum ? tile.Drum.ToString() : tile.Wave.ToString();
 
     /// <summary>A cell as the page takes it.</summary>
     private static string Id(Hex cell) => $"{cell.Q},{cell.R}";
@@ -518,7 +519,7 @@
                 }
             </div>
         }
-        else
+        else if (tile.Sound == Sound.Tone)
         {
             <label>
                 Wave
@@ -534,7 +535,7 @@
                      Changed="v => SetAndHear(tile with { Pitch = v }, set)" />
         <NumberField Label="Length" Value="tile.Length" Min="1" Max="SoundTile.MaxLength"
                      Changed="v => SetAndHear(tile with { Length = v }, set)" />
-        <p class="hint">@(tile.Sound == Sound.Tone ? $"Plays {tile.Note}. " : null)Pitch is in semitones, length in beats of 1/@World.BeatUnit.</p>
+        <p class="hint">@(tile.HasNote ? $"Plays {tile.Note}. " : null)Pitch is in semitones, length in beats of 1/@World.BeatUnit.</p>
     };
 
     /// <param name="hear">Plays something it changes, once a setting has settled.</param>
@@ -641,8 +642,8 @@
         if (pitch != tile.Pitch) SetAndHear(tile with { Pitch = pitch }, set);
     }
 
-    /// <summary>What index.html calls a sound: one of its drums, or the Web Audio name of a tone's wave.</summary>
-    private static string Voice(SoundTile tile) => tile.Sound == Sound.Drum ? tile.Drum.ToString().ToLowerInvariant() : tile.Wave == Wave.Saw ? "sawtooth" : "sine";
+    /// <summary>What index.html calls a sound: a guitar, one of its drums, or the Web Audio name of a tone's wave.</summary>
+    private static string Voice(SoundTile tile) => tile.Sound == Sound.Guitar ? "guitar" : tile.Sound == Sound.Drum ? tile.Drum.ToString().ToLowerInvariant() : tile.Wave == Wave.Saw ? "sawtooth" : "sine";
 
     private static string PitchText(SoundTile tile) => tile.Pitch > 0 ? $"+{tile.Pitch}" : tile.Pitch.ToString();
 

@@ -98,9 +98,10 @@ public sealed record Sound(string Id, string Name)
 {
     public static readonly Sound Tone = new("tone", "Tone");
     public static readonly Sound Drum = new("drum", "Drum");
+    public static readonly Sound Guitar = new("guitar", "Guitar");
 
     /// <summary>Every sound, in the order the Sounds panel lists them.</summary>
-    public static readonly Sound[] All = { Tone, Drum };
+    public static readonly Sound[] All = { Tone, Drum, Guitar };
 }
 
 /// <summary>A sound on a cell.</summary>
@@ -111,22 +112,28 @@ public sealed record Sound(string Id, string Name)
 public sealed record SoundTile(Sound Sound, int Pitch = 0, int Length = SoundTile.DefaultLength, Wave Wave = Wave.Sine, Drum Drum = Drum.Bass)
 {
     public const int DefaultLength = 2, MaxLength = 32;
-    public const int MinPitch = -12, MaxPitch = 12;
+    public const int MinPitch = -24, MaxPitch = 24;
 
     private static readonly string[] Notes = { "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B" };
 
     /// <summary>In Hz, before <see cref="Pitch"/>. For drums of noise, it is the middle of the band they are heard in.</summary>
-    private double BaseFrequency => Sound == Sound.Tone ? 440 : Drum switch
+    private double BaseFrequency => this switch
     {
-        Drum.Bass => 50,
-        Drum.Clap => 1100,
-        Drum.Snare => 185,
+        { Sound: var s } when s == Sound.Tone => 440,
+        // An octave under the tone, so the two are in tune at the same pitch, and the range is about a guitar's own.
+        { Sound: var s } when s == Sound.Guitar => 220,
+        { Drum: Drum.Bass } => 50,
+        { Drum: Drum.Clap } => 1100,
+        { Drum: Drum.Snare } => 185,
         _ => 3000,
     };
 
     public double Frequency => BaseFrequency * Math.Pow(2, Pitch / 12.0);
 
-    /// <summary>The nearest note, such as A4 for 440 Hz. A drum is not heard as one.</summary>
+    /// <summary>It is heard as a note, so <see cref="Note"/> means something. A drum is not.</summary>
+    public bool HasNote => Sound != Sound.Drum;
+
+    /// <summary>The nearest note, such as A4 for 440 Hz.</summary>
     public string Note
     {
         get

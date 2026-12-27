@@ -22,7 +22,7 @@ Placing and editing work much as in Cloak and Adder's room editor:
 - **Graphs:** drag the points on an effect's graph, or use the numbers under it. A linked sound plays as you let go, to hear the change.
 - **Trash:** deletes the selected item, or with none selected clears every cell you tap or drag over.
 - **Cells:** the button above the trash enables and disables cells. Tap one to switch it, or drag to switch every cell you go over the same way as the first. Disabled cells only show, as outlines, while it is in use.
-- **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 7 pick the tools,
+- **Keys:** arrows move a cursor and Enter taps its cell. Shift and arrows move the selected item. 1 to 8 pick the tools,
   X the trash, E the tool that enables and disables cells. R turns, L links an effect or cup, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
 - **Step:** the button beside play/pause takes one beat of 1/8, playing its sounds, and waits. While playing it pauses first.
 - **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
@@ -53,10 +53,12 @@ The items:
     filter's icon. Notes already sounding move with it. An ADSR's sweep is added on top.
   - An **ADSR** is lowered as a whole while the cup is less than full, down to its **Empty cup** level (default 20%). That makes notes quieter, or the sweep of a filter smaller. Each note goes by the level as it starts.
   - Several cups on one effect add up, to no more than a full one. Several on an emitter each set it off.
-- **Tone** (sound): a steady tone at 440 Hz. Its **Wave** is a sine, with a curved border, or a saw, with a jagged one. It has a **Pitch** of -12 to +12 semitones for each tile, which tints its border from purple (low) to light blue (high),
+- **Tone** (sound): a steady tone at 440 Hz. Its **Wave** is a sine, with a curved border, or a saw, with a jagged one. It has a **Pitch** of -24 to +24 semitones for each tile, which tints its border from purple (low) to light blue (high),
   and a **Length** of 1 to 32 beats (default 2), which is how long the note takes to die away. These are beats of 1/8, whichever emitter the signal came from. The border jiggles when a signal lands on it: a sine wobbles smoothly, a saw jumps about roughly.
 - **Drum** (sound): one of four, each with its own border: **Bass** a thick plain line, **Clap** pairs of short lines, **Snare** a tight zigzag and **Noise** loose strokes.
   It has the tone's **Pitch** and **Length**, colour and effects. Pitch tunes a bass or a snare, and moves the band of noise a clap, a snare or noise is cut from.
+- **Guitar** (sound): a plucked string, 220 Hz before its **Pitch**, so an octave under a tone of the same pitch. Its border is three thin strings, which swing when it plays.
+  It has the tone's **Pitch** and **Length**, colour and effects. It rings for the first half of its length, dying away as a string does, and is damped over the rest.
 - **Effect**: changes the sounds linked to it, wherever they are. It is one of two kinds, and keeps its settings for both:
   - **ADSR**: how loud a note is over its life, in place of its own die-away. Attack, decay and release are times up to 2 seconds.
     Sustain is the level it holds until the sound's length is up, when the release starts.
@@ -97,7 +99,7 @@ dotnet test
   works steps out 100 ms ahead of the audio clock, so notes land exactly on time however late a timer fires.
 - `tests/Hexabeat.Tests`: tests for the core.
 
-To add a sound, add it to `Sound.All` in `Items.cs`. To add a wave, add it to `Wave`, give it a border in `HexShape.Border()`, a jiggle in `jiggles` in `index.html` and its
+To add a sound, add it to `Sound.All` in `Items.cs`, with a frequency in `SoundTile`, and give it a border, a look and a voice where `BeatView.razor` has the guitar's, then a jiggle and how it sounds in `index.html`. To add a wave, add it to `Wave`, give it a border in `HexShape.Border()`, a jiggle in `jiggles` in `index.html` and its
 Web Audio name in `BeatView.Voice()`. To add a drum, add it to `Drum`, with a frequency in `SoundTile`, a border and a jiggle in the same places, and how it sounds in `voices` in `index.html`.
 To add an engine item, add it to `EngineKind`, give it an icon in `EngineIcon.razor` and its behaviour in `World.Advance()`.
 A new setting on a tile also needs adding to `GridSave`, with a default for grids saved before it.

@@ -165,7 +165,7 @@ public class EditorTests
         _editor.Press(A);
         Assert.Equal(5, _editor.DragPitch(5)?.Pitch);
         Assert.Null(_editor.DragPitch(5));
-        Assert.Equal(12, _editor.DragPitch(40)?.Pitch);
+        Assert.Equal(24, _editor.DragPitch(40)?.Pitch);
         _editor.Release();
         Assert.Null(_editor.DragPitch(0));
         // What the tool places next is unchanged.

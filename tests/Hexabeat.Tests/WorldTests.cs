@@ -204,6 +204,8 @@ public class WorldTests
     [InlineData(0, 440, "A4")]
     [InlineData(3, 523.25, "C5")]
     [InlineData(12, 880, "A5")]
+    [InlineData(-24, 110, "A2")]
+    [InlineData(24, 1760, "A6")]
     public void Pitch_is_in_semitones(int pitch, double frequency, string note)
     {
         var tile = new SoundTile(Sound.Tone, pitch);

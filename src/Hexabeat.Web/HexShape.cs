@@ -67,6 +67,13 @@ public static class HexShape
         })),
     };
 
+    /// <summary>A guitar's border: three strings side by side, with <see cref="StringPoints"/> to a side for the jiggle to bend them at.</summary>
+    public static string GuitarBorder() => string.Concat(new[] { .67, .79, .91 }
+        .Select(size => Line(Enumerable.Range(0, 6 * StringPoints).Select(i => Along(i / (double)StringPoints, size))) + "Z"));
+
+    /// <summary>The Guitar jiggle in index.html counts on this.</summary>
+    private const int StringPoints = 8;
+
     /// <summary>What is in a cup: a wavy top with more than a cell's depth under it, to slide up and down behind the cell's outline.</summary>
     public const string Liquid = "M-1 0Q-.75 -.08 -.5 0T0 0T.5 0T1 0V2H-1Z";
     /// <summary>How far down the cell its top is when the cup is empty, and when it is full.</summary>

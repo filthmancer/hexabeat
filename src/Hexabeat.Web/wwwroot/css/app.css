@@ -95,6 +95,7 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .liquid { fill: var(--accent); fill-opacity: .38; stroke: var(--accent); stroke-width: .07; pointer-events: none; }
 .sound-border { fill: none; stroke: var(--sound); stroke-width: .1; pointer-events: none; }
 .sound-border[data-look="Bass"] { stroke-width: .2; }
+.sound-border[data-look="Guitar"] { stroke-width: .055; }
 .sound-border[data-look="Snare"] { stroke-linejoin: round; }
 
 /* A signal on a cell, fading over the step it is there. */
@@ -123,23 +124,28 @@ button[aria-pressed="true"], .menu > .sq[aria-expanded="true"] { background: var
 .dock-name { position: absolute; left: 1px; bottom: 100%; margin-bottom: 4px; font: 11px var(--mono); color: var(--text-dim); white-space: nowrap; pointer-events: none; }
 .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 8px; }
 /* Every tool has to fit beside the play buttons, so on narrow screens they close up, then get narrower. */
-@media (max-width: 439px) {
+@media (max-width: 511px) {
     .dock { --tool: 28px; gap: 4px; }
     .dock .dock-box { padding: 3px; gap: 2px; }
     .dock .dock-box .sq { width: var(--tool); }
     .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 4px; }
 }
-@media (max-width: 414px) { .dock { --tool: 24px; } }
-@media (max-width: 389px) {
+@media (max-width: 455px) { .dock { --tool: 24px; } }
+@media (max-width: 415px) {
     .dock { gap: 3px; max-width: calc(100% - 79px); }
     .dock .dock-name { font-size: 9px; }
     .dock-box[role="group"] + .dock-box[role="group"] { margin-left: 3px; }
 }
-@media (max-width: 374px) { .dock { --tool: 22px; } }
-@media (max-width: 349px) {
+@media (max-width: 402px) { .dock { --tool: 22px; } }
+@media (max-width: 382px) { .dock { --tool: 20px; } }
+@media (max-width: 362px) {
     .dock { --tool: 18px; gap: 2px; }
     .dock .tool svg { width: 18px; }
     .dock .dock-name { font-size: 8px; }
+}
+@media (max-width: 338px) {
+    .dock { --tool: 16px; }
+    .dock .tool svg { width: 16px; }
 }
 .dock-play { position: absolute; z-index: 5; right: 0; bottom: 0; }
 .dock-play .play { background: var(--play); border-color: var(--play); color: var(--void); }
