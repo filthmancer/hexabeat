@@ -302,7 +302,9 @@
                 let at;
                 if (!placed.cell) {
                     const tools = $("tools").getBoundingClientRect();
-                    at = [tools.left - stage.left, tools.top - stage.top - namesH - gap - h];
+                    // On a narrow screen, some groups of tools are higher than this.
+                    const top = Math.min(...[...document.querySelectorAll(".dock > :not(.dock-stack)")].map(el => el.getBoundingClientRect().top));
+                    at = [tools.left - stage.left, top - stage.top - namesH - gap - h];
                 } else {
                     const x = m.e - stage.left + placed.cell[0] * m.a, y = m.f - stage.top + placed.cell[1] * m.a;
                     // Room for the cell, and for the ring of cells round it where its direction nodes go.
@@ -460,10 +462,10 @@
                     const p = new DOMPoint(x, y).matrixTransform($(id).getScreenCTM().inverse());
                     return [p.x, p.y];
                 },
-                /** Hands the browser some JSON to save as a file. */
-                download: (name, json) => {
+                /** Hands the browser some text to save as a file. */
+                download: (name, text) => {
                     const link = document.createElement("a");
-                    link.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+                    link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
                     link.download = name;
                     link.click();
                     // Safari reads the file only after the click is over.

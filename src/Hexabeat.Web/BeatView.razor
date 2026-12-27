@@ -511,8 +511,8 @@
         }
         else
         {
-            <NumberField Label="Hold from, steps" Value="tile.HoldMin" Min="0" Max="EngineTile.MaxHold" Changed="v => set(tile.WithHoldMin(v))" />
-            <NumberField Label="Hold up to, steps" Value="tile.HoldMax" Min="0" Max="EngineTile.MaxHold" Changed="v => set(tile.WithHoldMax(v))" />
+            <NumberField Label="Hold from" Value="tile.HoldMin" Min="0" Max="EngineTile.MaxHold" Changed="v => set(tile.WithHoldMin(v))" />
+            <NumberField Label="Hold up to" Value="tile.HoldMax" Min="0" Max="EngineTile.MaxHold" Changed="v => set(tile.WithHoldMax(v))" />
             <p class="hint">Holds each signal for @(tile.HoldMin == tile.HoldMax ? $"{tile.HoldMax}" : $"a random {tile.HoldMin} to {tile.HoldMax}") @(tile.HoldMax == 1 ? "step" : "steps"), at the signal's own speed. Link a cup to it to hold them until the cup is full.</p>
         }
     };
@@ -693,7 +693,7 @@
             @MenuSection("Audio", @<NumberField Label="Volume, %" Value="_settings.Volume / Settings.VolumeStep" Shown="@_settings.Volume.ToString()" Min="0" Max="100 / Settings.VolumeStep"
                                                 Changed="v => { _settings.Volume = v * Settings.VolumeStep; SaveSettings(); }" />)
             @MenuSection("Display", @<button type="button" role="switch" aria-checked="@Bool(_settings.Motion)" @onclick="() => { _settings.Motion = !_settings.Motion; SaveSettings(); }">Motion: @(_settings.Motion ? "On" : "Off")</button>)
-            <button type="button" @onclick="ExportGrid">Export grid as JSON</button>
+            <button type="button" @onclick="ExportGrid">Export grid</button>
             <button type="button" @onclick="() => { _settings = new(); SaveSettings(); }">Reset settings</button>
         </div>
     };
@@ -740,14 +740,14 @@
     }
 
     /// <summary>Downloads the grid as a file, named by the time so one export does not replace another.</summary>
-    private void ExportGrid() => _js.InvokeVoid("hexabeatUi.download", $"hexabeat-{DateTime.Now:yyyy-MM-dd-HHmmss}.json",
+    private void ExportGrid() => _js.InvokeVoid("hexabeatUi.download", $"hexabeat-{DateTime.Now:yyyy-MM-dd-HHmmss}.txt",
         GridSave.Export(_world, _settings.Bpm));
 
     private void LoadGrid()
     {
         try
         {
-            if (_js.Invoke<string?>("localStorage.getItem", GridKey) is { } json) GridSave.Read(_world, json, _oldBeatUnit);
+            if (_js.Invoke<string?>("localStorage.getItem", GridKey) is { } save) GridSave.Read(_world, save, _oldBeatUnit);
         }
         catch (JSException) { }
         // Not counted as saved, so an older save is kept in today's form before the settings, which may hold its beat unit, are saved without it.

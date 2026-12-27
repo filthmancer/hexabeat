@@ -86,15 +86,89 @@ public class GridSaveTests
         Assert.Equal(beats, _world.Sounds[new(0, 0)].Length);
     }
 
-    [Fact]
-    public void An_export_holds_the_timing_and_the_whole_saved_grid()
+    /// <summary>One of everything, with nothing at its default.</summary>
+    private const string Older = """
+        {"Engines":[{"Q":0,"R":0,"Kind":"Emitter","Ways":[{"Dir":"NW","Weight":1}],"Every":6,"Offset":3,"Life":40,"Sequential":false,"Rest":0,"Fill":25,"Decay":2,"StaysFull":false,"Links":[],"BeatUnit":16},
+        {"Q":-1,"R":2,"Kind":"Arrow","Ways":[{"Dir":"W","Weight":5},{"Dir":"SE","Weight":1}],"Every":8,"Offset":0,"Life":16,"Sequential":true,"Rest":0,"Fill":25,"Decay":2,"StaysFull":false,"Links":[],"BeatUnit":8},
+        {"Q":1,"R":1,"Kind":"Kill","Ways":[{"Dir":"E","Weight":1}],"Every":8,"Offset":0,"Life":16,"Sequential":false,"Rest":12,"Fill":25,"Decay":2,"StaysFull":false,"Links":[],"BeatUnit":8},
+        {"Q":2,"R":1,"Kind":"Cup","Ways":[{"Dir":"E","Weight":1}],"Every":8,"Offset":0,"Life":16,"Sequential":false,"Rest":0,"Fill":40,"Decay":0,"StaysFull":true,"Links":[{"Q":0,"R":0},{"Q":-2,"R":0}],"BeatUnit":8}],
+        "Sounds":[{"Q":0,"R":0,"Sound":"tone","Pitch":-7,"Beats":10,"Wave":"Saw","Drum":"Bass"},{"Q":1,"R":0,"Sound":"drum","Pitch":4,"Beats":1,"Wave":"Sine","Drum":"Snare"}],
+        "Effects":[{"Q":-2,"R":0,"Kind":"Adsr","Envelope":{"Attack":1,"Decay":2,"Sustain":3,"Release":4,"Empty":5},"Filter":{"Type":"LowPass","Cutoff":54,"Resonance":3,"Sweep":6,"Full":78},"Links":[{"Q":0,"R":0},{"Q":1,"R":0}],"Sweeps":[{"Q":-2,"R":1}]},
+        {"Q":-2,"R":1,"Kind":"Filter","Envelope":{"Attack":2,"Decay":12,"Sustain":10,"Release":14,"Empty":4},"Filter":{"Type":"BandPass","Cutoff":10,"Resonance":9,"Sweep":-2,"Full":90},"Links":[{"Q":1,"R":0}],"Sweeps":[]}],
+        "Cells":[{"Q":3,"R":0,"Enabled":false}],"BeatUnit":8}
+        """;
+
+    /// <summary>
+    /// The same, packed. This is on people's devices: if this fails after a change, saves would be read as something
+    /// else, so put the change right rather than this.
+    /// </summary>
+    private const string Packed = "1{e[{kEw[{dv}]v6o3i40u16}{q-1r2kAw[{dwh5}{df}]j+}{q1r1kKw[{de}]z12}{q2r1kCw[{de}]a40y0x+l[{}{q-2}]}]"
+        + "s[{Stp-7b10WZ}{q1Sdp4b1DR}]f[{q-2kaE{A1y2U3R4M5}F{}l[{}{q1}]m[{q-2r1}]}{q-2r1kFE{}F{TIC10Q9P-2L90}l[{q1}]}]c[{q3}]u8}";
+
+    private static void AssertSame(World expected, World actual)
     {
-        foreach (var kind in Enum.GetValues<EngineKind>()) _world.SetEngine(new((int)kind, 0), new EngineTile(kind));
-        _world.SetSound(new(0, 0), new SoundTile(Sound.Tone, 4));
+        Assert.Equal(expected.Engines.Keys, actual.Engines.Keys);
+        foreach (var (cell, tile) in expected.Engines)
+        {
+            Assert.Equal(tile.Ways, actual.Engines[cell].Ways);
+            Assert.Equal(tile, actual.Engines[cell] with { Ways = tile.Ways });
+        }
+        Assert.Equal(expected.Sounds, actual.Sounds);
+        Assert.Equal(expected.Effects, actual.Effects);
+        Assert.Equal(expected.Links, actual.Links);
+        Assert.Equal(expected.Pours, actual.Pours);
+        Assert.Equal(expected.Cells.Where(expected.IsEnabled), actual.Cells.Where(actual.IsEnabled));
+    }
 
-        var root = System.Text.Json.Nodes.JsonNode.Parse(GridSave.Export(_world, 95))!;
+    [Fact]
+    public void An_older_save_in_JSON_packs_and_reads_back_the_same()
+    {
+        GridSave.Read(_world, Older);
+        Assert.Equal((4, 2, 2, 3, 2), (_world.Engines.Count, _world.Sounds.Count, _world.Effects.Count, _world.Links.Count, _world.Pours.Count));
+        Assert.Equal(16, _world.Engines[new(0, 0)].BeatUnit);
+        Assert.Equal(Packed, GridSave.Write(_world));
 
-        Assert.Equal(95, (int)root["Bpm"]!);
-        Assert.Equal(GridSave.Write(_world), root["Grid"]!.ToJsonString());
+        var back = new World(3);
+        GridSave.Read(back, Packed);
+        AssertSame(_world, back);
+        Assert.Equal(Packed, GridSave.Write(back));
+    }
+
+    [Fact]
+    public void A_packed_save_cut_short_changes_nothing()
+    {
+        for (int length = 0; length < Packed.Length; length++) GridSave.Read(_world, Packed[..length]);
+        GridSave.Read(_world, Packed + "}");
+        GridSave.Read(_world, "1" + new string('[', 100_000));
+        Assert.Empty(_world.Engines);
+        Assert.Empty(_world.Sounds);
+        Assert.Equal(_world.Cells, _world.Cells.Where(_world.IsEnabled));
+    }
+
+    [Fact]
+    public void An_export_holds_the_tempo_and_the_whole_saved_grid()
+    {
+        GridSave.Read(_world, Older);
+        Assert.Equal("1{t95g" + Packed[1..] + "}", GridSave.Export(_world, 95));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("""{"Q":[1,-2,{},3.5,true,false,null,"E"],"New key":"a|b\\c d","Kind":""}""")]
+    public void Any_JSON_packs_and_unpacks(string json)
+    {
+        string packed = CompactJson.Write(System.Text.Json.Nodes.JsonNode.Parse(json));
+        Assert.Equal(json, CompactJson.Read(packed)?.ToJsonString() ?? "null");
+    }
+
+    [Fact]
+    public void Everything_a_save_holds_has_a_letter()
+    {
+        foreach (var kind in Enum.GetValues<EngineKind>()) _world.SetEngine(new((int)kind - 1, 0), new EngineTile(kind) with { HoldMin = 1, HoldMax = 9 });
+        for (int i = 0; i < Sound.All.Length; i++) _world.SetSound(new(i, 0), new SoundTile(Sound.All[i]));
+        foreach (var wave in Enum.GetValues<Wave>()) _world.SetSound(new(-(int)wave, 1), new SoundTile(Sound.Tone, Wave: wave));
+        foreach (var drum in Enum.GetValues<Drum>()) _world.SetSound(new(-(int)drum + 1, 2), new SoundTile(Sound.Drum, Drum: drum));
+        foreach (var type in Enum.GetValues<FilterType>()) _world.SetEffect(new((int)type, -3), new EffectTile { Kind = EffectKind.Filter, Filter = new(type) });
+        Assert.DoesNotContain("|", GridSave.Write(_world) + Packed);
     }
 }
