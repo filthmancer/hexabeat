@@ -303,6 +303,14 @@ public sealed class Editor
         Selected = null;
     }
 
+    /// <summary>Takes everything off the grid, ending any press in progress.</summary>
+    public void Clear()
+    {
+        Release(cancelled: true);
+        Selected = null;
+        _world.Clear();
+    }
+
     /// <summary>Takes up the tool for the selected item, set to place another with the same settings.</summary>
     public void CopySelected()
     {

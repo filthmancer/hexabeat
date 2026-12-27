@@ -128,6 +128,29 @@ public class EditorTests
     }
 
     [Fact]
+    public void Clearing_takes_everything_but_the_disabled_cells()
+    {
+        var world = new World(3);
+        var editor = new Editor(world);
+        Hex emitter = new(0, 0), sound = new(1, 0), effect = new(0, 1), off = new(2, 0);
+        world.SetEngine(emitter, new EngineTile(EngineKind.Emitter, HexDir.E));
+        world.SetSound(sound, new SoundTile(Sound.Tone));
+        world.SetEffect(effect, new EffectTile());
+        world.SetLinked(effect, sound, true);
+        world.SetEnabled(off, false);
+        world.Advance();
+        editor.Press(sound);
+
+        editor.Clear();
+
+        Assert.True(world.IsEmpty);
+        Assert.Empty(world.Links);
+        Assert.Null(editor.Selected);
+        Assert.False(world.IsEnabled(off));
+        Assert.Empty(world.Advance().Pulses);
+    }
+
+    [Fact]
     public void The_trash_deletes_the_selection_or_else_clears_cells()
     {
         _editor.Drop(Tone, A);

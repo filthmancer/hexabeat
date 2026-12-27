@@ -177,6 +177,21 @@ public sealed class World
         return Changed(_effects.Remove(cell));
     }
 
+    /// <summary>Takes everything off the grid, signals too. Which cells are enabled stays as it is.</summary>
+    public void Clear()
+    {
+        foreach (var cell in Cells)
+        {
+            RemoveEngine(cell);
+            RemoveEffect(cell);
+            RemoveSound(cell);
+        }
+        _pulses.Clear();
+    }
+
+    /// <summary>Whether there is nothing on the grid.</summary>
+    public bool IsEmpty => _engines.Count == 0 && _sounds.Count == 0 && _effects.Count == 0;
+
     public bool Linked(Hex effect, Hex sound) => _links.Contains((effect, sound));
 
     /// <summary>Links an effect to a sound, or unlinks it. Returns whether that changed anything.</summary>

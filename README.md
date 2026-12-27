@@ -27,6 +27,7 @@ Placing and editing work much as in Cloak and Adder's room editor:
 - **Step:** the button beside play/pause takes one beat of 1/8, playing its sounds, and waits. While playing it pauses first.
 - **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
 - **Export:** **⋯** > **Export grid** downloads the grid, every item's settings and the tempo as a small text file.
+- **Clear:** **⋯** > **Clear grid**, tapped twice, removes every item, link and signal. It cannot be undone. Disabled cells and the global settings stay as they are.
 - **i** shows how to play. **⋯** has the global settings (tempo, volume, motion), which are saved on the device.
 
 The UI follows Cloak and Adder's

@@ -8,7 +8,7 @@
             <button type="button" class="sq" @onclick="() => { _helpOpen = !_helpOpen; _menuOpen = false; }" aria-label="How to play" title="How to play" aria-expanded="@Bool(_helpOpen)" aria-controls="help">
                 <Icon Name="info" />
             </button>
-            <button type="button" class="sq" @onclick="() => { _menuOpen = !_menuOpen; _helpOpen = false; }" aria-label="Settings" aria-haspopup="true" aria-expanded="@Bool(_menuOpen)">
+            <button type="button" class="sq" @onclick="() => { _menuOpen = !_menuOpen; _helpOpen = _clearArmed = false; }" aria-label="Settings" aria-haspopup="true" aria-expanded="@Bool(_menuOpen)">
                 <Icon Name="more" />
             </button>
             @if (_menuOpen)
@@ -362,6 +362,8 @@
     private bool _playing = true;
     /// <summary>Single beats still to take while paused. They wait here while one is under way, or if the audio clock is not running yet.</summary>
     private int _beatsDue;
+    /// <summary>Clear grid has been pressed once since the menu was opened, and clears on the next press.</summary>
+    private bool _clearArmed;
     private bool _menuOpen, _helpOpen, _toolsHidden, _pressing, _skipRender;
     private ToolDrag? _toolDrag;
     private PitchDrag? _pitchDrag;
@@ -694,6 +696,7 @@
                                                 Changed="v => { _settings.Volume = v * Settings.VolumeStep; SaveSettings(); }" />)
             @MenuSection("Display", @<button type="button" role="switch" aria-checked="@Bool(_settings.Motion)" @onclick="() => { _settings.Motion = !_settings.Motion; SaveSettings(); }">Motion: @(_settings.Motion ? "On" : "Off")</button>)
             <button type="button" @onclick="ExportGrid">Export grid</button>
+            <button type="button" class="danger" disabled="@_world.IsEmpty" @onclick="ClearGrid">@(_clearArmed ? "Tap again to clear grid" : "Clear grid")</button>
             <button type="button" @onclick="() => { _settings = new(); SaveSettings(); }">Reset settings</button>
         </div>
     };
@@ -742,6 +745,24 @@
     /// <summary>Downloads the grid as a file, named by the time so one export does not replace another.</summary>
     private void ExportGrid() => _js.InvokeVoid("hexabeatUi.download", $"hexabeat-{DateTime.Now:yyyy-MM-dd-HHmmss}.txt",
         GridSave.Export(_world, _settings.Bpm));
+
+    /// <summary>Takes everything off the grid, on the second press, as that is saved at once and cannot be undone.</summary>
+    private void ClearGrid()
+    {
+        if (!_clearArmed)
+        {
+            _clearArmed = true;
+            return;
+        }
+        _clearArmed = _menuOpen = false;
+        _editor.Clear();
+        // Steps already worked out still have signals in them, and while paused no new one would come to replace what is shown.
+        _ahead.Clear();
+        _pulsing.Clear();
+        _lastHit.Clear();
+        _shown = _shown with { Pulses = Array.Empty<Pulse>(), Resting = new HashSet<Hex>() };
+        _ = Toast("Grid cleared.");
+    }
 
     private void LoadGrid()
     {
