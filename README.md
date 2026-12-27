@@ -26,7 +26,7 @@ Placing and editing work much as in Cloak and Adder's room editor:
   X the trash, E the tool that enables and disables cells. R turns, L links an effect or cup, + and - change pitch, C copies, Delete deletes, Space plays and pauses, . plays one step. Esc closes a popup, then puts down the tool or selection.
 - **Step:** the button beside play/pause takes one beat of 1/8, playing its sounds, and waits. While playing it pauses first.
 - **Saving:** the grid is saved on the device after every change, and is there again when the page is next opened.
-- **Export:** **⋯** > **Export grid as JSON** downloads the grid, every item's settings and the tempo as a file.
+- **Export:** **⋯** > **Export grid** downloads the grid, every item's settings and the tempo as a small text file.
 - **i** shows how to play. **⋯** has the global settings (tempo, volume, motion), which are saved on the device.
 
 The UI follows Cloak and Adder's
@@ -94,7 +94,8 @@ dotnet test
 
 - `src/Hexabeat.Core`: the grid, items and signals, with no notion of real time or the browser.
   `World.Advance()` works out one step, which is a sixteenth note, the shortest beat an emitter can have. `Editor` is placing, selecting and moving items.
-  `GridSave` turns the grid into JSON and back.
+  `GridSave` turns the grid into JSON and back, leaving out settings at their defaults. `CompactJson` packs that into fewer
+  characters: a letter for each key and word, and no quote marks, colons or spaces.
 - `src/Hexabeat.Web`: the Blazor WebAssembly app. `BeatView.razor` draws the board, tools and popups and runs the clock. It
   works steps out 100 ms ahead of the audio clock, so notes land exactly on time however late a timer fires.
 - `tests/Hexabeat.Tests`: tests for the core.
@@ -103,6 +104,8 @@ To add a sound, add it to `Sound.All` in `Items.cs`, with a frequency in `SoundT
 Web Audio name in `BeatView.Voice()`. To add a drum, add it to `Drum`, with a frequency in `SoundTile`, a border and a jiggle in the same places, and how it sounds in `voices` in `index.html`.
 To add an engine item, add it to `EngineKind`, give it an icon in `EngineIcon.razor` and its behaviour in `World.Advance()`.
 A new setting on a tile also needs adding to `GridSave`, with a default for grids saved before it.
+Never change one of its defaults after that, as saves leave out what is at its default. Give the setting's name, and any new
+kind's, a letter of its own in `CompactJson`. One without is written out in full, which works but is longer.
 
 ## Workflows
 

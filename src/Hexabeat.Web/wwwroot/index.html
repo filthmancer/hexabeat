@@ -460,10 +460,10 @@
                     const p = new DOMPoint(x, y).matrixTransform($(id).getScreenCTM().inverse());
                     return [p.x, p.y];
                 },
-                /** Hands the browser some JSON to save as a file. */
-                download: (name, json) => {
+                /** Hands the browser some text to save as a file. */
+                download: (name, text) => {
                     const link = document.createElement("a");
-                    link.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+                    link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
                     link.download = name;
                     link.click();
                     // Safari reads the file only after the click is over.

@@ -676,7 +676,7 @@
             @MenuSection("Audio", @<NumberField Label="Volume, %" Value="_settings.Volume / Settings.VolumeStep" Shown="@_settings.Volume.ToString()" Min="0" Max="100 / Settings.VolumeStep"
                                                 Changed="v => { _settings.Volume = v * Settings.VolumeStep; SaveSettings(); }" />)
             @MenuSection("Display", @<button type="button" role="switch" aria-checked="@Bool(_settings.Motion)" @onclick="() => { _settings.Motion = !_settings.Motion; SaveSettings(); }">Motion: @(_settings.Motion ? "On" : "Off")</button>)
-            <button type="button" @onclick="ExportGrid">Export grid as JSON</button>
+            <button type="button" @onclick="ExportGrid">Export grid</button>
             <button type="button" @onclick="() => { _settings = new(); SaveSettings(); }">Reset settings</button>
         </div>
     };
@@ -723,14 +723,14 @@
     }
 
     /// <summary>Downloads the grid as a file, named by the time so one export does not replace another.</summary>
-    private void ExportGrid() => _js.InvokeVoid("hexabeatUi.download", $"hexabeat-{DateTime.Now:yyyy-MM-dd-HHmmss}.json",
+    private void ExportGrid() => _js.InvokeVoid("hexabeatUi.download", $"hexabeat-{DateTime.Now:yyyy-MM-dd-HHmmss}.txt",
         GridSave.Export(_world, _settings.Bpm));
 
     private void LoadGrid()
     {
         try
         {
-            if (_js.Invoke<string?>("localStorage.getItem", GridKey) is { } json) GridSave.Read(_world, json, _oldBeatUnit);
+            if (_js.Invoke<string?>("localStorage.getItem", GridKey) is { } save) GridSave.Read(_world, save, _oldBeatUnit);
         }
         catch (JSException) { }
         // Not counted as saved, so an older save is kept in today's form before the settings, which may hold its beat unit, are saved without it.

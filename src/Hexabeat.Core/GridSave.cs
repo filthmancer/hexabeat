@@ -1,58 +1,87 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Hexabeat.Core;
 
-/// <summary>What is on the grid as JSON, to keep between visits. The signals crossing it are not kept.</summary>
+/// <summary>
+/// What is on the grid as text, to keep between visits: JSON, packed by <see cref="CompactJson"/>. The signals crossing
+/// it are not kept.
+/// </summary>
 public static class GridSave
 {
     // Kinds, directions and sounds go by name, so adding or reordering them leaves old saves good.
+    // A save leaves out whatever is at its default here. So once a default here is in use it must stay as it is, even if what
+    // new tiles start with changes: that is why these are plain numbers and not the tiles' own constants.
     /// <param name="BeatUnit">The note that sound lengths, rests and decays count in. Older saves have none, as it was a setting outside the grid.</param>
-    private sealed record Grid(List<Engine?>? Engines, List<Note?>? Sounds, List<Effect?>? Effects = null, List<Switched?>? Cells = null, int? BeatUnit = null);
+    private sealed record Grid(List<Engine?>? Engines = null, List<Note?>? Sounds = null, List<Effect?>? Effects = null, List<Switched?>? Cells = null, int? BeatUnit = null);
     /// <summary>A cell that is not as it is on a new grid.</summary>
-    private sealed record Switched(int Q, int R, bool Enabled);
-    private sealed record Engine(int Q, int R, string? Kind, List<Facing?>? Ways, int Every = EngineTile.DefaultEvery, int Offset = 0, int Life = EngineTile.DefaultLife, bool Sequential = false, int Rest = 0,
-        int Fill = EngineTile.DefaultFill, int Decay = EngineTile.DefaultDecay, bool StaysFull = false, List<Cell?>? Links = null, int? BeatUnit = null);
-    private sealed record Facing(string? Dir, int Weight = 1);
+    private sealed record Switched(int Q = 0, int R = 0, bool Enabled = false);
+    /// <param name="BeatUnit">None if it is the same as the grid's.</param>
+    private sealed record Engine(int Q = 0, int R = 0, string? Kind = null, List<Facing?>? Ways = null, int Every = 8, int Offset = 0, int Life = 16, bool Sequential = false, int Rest = 0,
+        int Fill = 25, int Decay = 2, bool StaysFull = false, List<Cell?>? Links = null, int? BeatUnit = null);
+    private sealed record Facing(string? Dir = null, int Weight = 1);
     /// <param name="Length">Only in older saves, which have no <paramref name="Beats"/>: the length in sixteenth notes.</param>
-    private sealed record Note(int Q, int R, string? Sound, int Pitch = 0, int? Beats = null, string? Wave = null, string? Drum = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Length = null);
-    private sealed record Effect(int Q, int R, string? Kind, Envelope? Envelope, FilterSave? Filter, List<Cell?>? Links, List<Cell?>? Sweeps = null);
-    private sealed record FilterSave(string? Type, int Cutoff, int Resonance, int Sweep = Filter.DefaultSweep, int Full = Filter.DefaultFull);
-    private sealed record Cell(int Q, int R);
+    private sealed record Note(int Q = 0, int R = 0, string? Sound = null, int Pitch = 0, int? Beats = null, string? Wave = "Sine", string? Drum = "Bass", int? Length = null);
+    private sealed record Effect(int Q = 0, int R = 0, string? Kind = null, EnvelopeSave? Envelope = null, FilterSave? Filter = null, List<Cell?>? Links = null, List<Cell?>? Sweeps = null);
+    private sealed record EnvelopeSave(int Attack = 2, int Decay = 12, int Sustain = 10, int Release = 14, int Empty = 4);
+    private sealed record FilterSave(string? Type = "LowPass", int Cutoff = 54, int Resonance = 3, int Sweep = 6, int Full = 78);
+    private sealed record Cell(int Q = 0, int R = 0);
+
+    private static readonly JsonSerializerOptions LeaveOutDefaults = new()
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers =
+            {
+                type =>
+                {
+                    if (type.Kind != JsonTypeInfoKind.Object) return;
+                    var defaults = type.Type.GetConstructors().SelectMany(c => c.GetParameters()).Where(p => p.HasDefaultValue).ToDictionary(p => p.Name!, p => p.DefaultValue);
+                    foreach (var property in type.Properties)
+                    {
+                        if (defaults.TryGetValue(property.Name, out var unset)) property.ShouldSerialize = (_, value) => !Equals(value, unset);
+                    }
+                },
+            },
+        },
+    };
 
     /// <summary>What the tone was called when a sine was all it could be.</summary>
     private const string OldToneId = "sine";
 
-    public static string Write(World world) => JsonSerializer.Serialize(new Grid(
-        world.Engines.Select(e => (Engine?)new Engine(e.Key.Q, e.Key.R, e.Value.Kind.ToString(),
-            e.Value.Ways.Select(w => (Facing?)new Facing(w.Dir.ToString(), w.Weight)).ToList(), e.Value.Every, e.Value.Offset, e.Value.Life, e.Value.Sequential, e.Value.Rest,
-            e.Value.Fill, e.Value.Decay, e.Value.StaysFull, world.Pours.Where(p => p.Cup == e.Key).Select(p => (Cell?)new Cell(p.Target.Q, p.Target.R)).ToList(), e.Value.BeatUnit)).ToList(),
-        world.Sounds.Select(s => (Note?)new Note(s.Key.Q, s.Key.R, s.Value.Sound.Id, s.Value.Pitch, s.Value.Length, s.Value.Wave.ToString(), s.Value.Drum.ToString())).ToList(),
-        world.Effects.Select(e => (Effect?)new Effect(e.Key.Q, e.Key.R, e.Value.Kind.ToString(), e.Value.Envelope,
-            new(e.Value.Filter.Type.ToString(), e.Value.Filter.Cutoff, e.Value.Filter.Resonance, e.Value.Filter.Sweep, e.Value.Filter.Full),
-            world.Links.Where(l => l.Effect == e.Key).Select(l => (Cell?)new Cell(l.Sound.Q, l.Sound.R)).ToList(),
-            world.SweptBy(e.Key).Select(f => (Cell?)new Cell(f.Q, f.R)).ToList())).ToList(),
-        world.Cells.Where(c => world.IsEnabled(c) != world.StartsEnabled(c)).Select(c => (Switched?)new Switched(c.Q, c.R, world.IsEnabled(c))).ToList(), World.BeatUnit));
+    public static string Write(World world) => CompactJson.Write(ToJson(world));
 
-    /// <summary>
-    /// The grid as a file to take away: what <see cref="Write"/> gives, under Grid, with the tempo it is played at,
-    /// laid out to be read.
-    /// </summary>
-    public static string Export(World world, int bpm) =>
-        new JsonObject { ["Bpm"] = bpm, ["Grid"] = JsonNode.Parse(Write(world)) }
-            .ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    /// <summary>The grid as a file to take away: the same as <see cref="Write"/>, but under Grid, with the tempo it is played at.</summary>
+    public static string Export(World world, int bpm) => CompactJson.Write(new JsonObject { ["Bpm"] = bpm, ["Grid"] = ToJson(world) });
+
+    private static JsonNode? ToJson(World world) => JsonSerializer.SerializeToNode(new Grid(
+        List(world.Engines, e => new Engine(e.Key.Q, e.Key.R, e.Value.Kind.ToString(),
+            List(e.Value.Ways, w => new Facing(w.Dir.ToString(), w.Weight)), e.Value.Every, e.Value.Offset, e.Value.Life, e.Value.Sequential, e.Value.Rest,
+            e.Value.Fill, e.Value.Decay, e.Value.StaysFull, Cells(world.Pours.Where(p => p.Cup == e.Key).Select(p => p.Target)),
+            e.Value.BeatUnit == World.BeatUnit ? null : e.Value.BeatUnit)),
+        List(world.Sounds, s => new Note(s.Key.Q, s.Key.R, s.Value.Sound.Id, s.Value.Pitch, s.Value.Length, s.Value.Wave.ToString(), s.Value.Drum.ToString())),
+        List(world.Effects, e => new Effect(e.Key.Q, e.Key.R, e.Value.Kind.ToString(),
+            new(e.Value.Envelope.Attack, e.Value.Envelope.Decay, e.Value.Envelope.Sustain, e.Value.Envelope.Release, e.Value.Envelope.Empty),
+            new(e.Value.Filter.Type.ToString(), e.Value.Filter.Cutoff, e.Value.Filter.Resonance, e.Value.Filter.Sweep, e.Value.Filter.Full),
+            Cells(world.Links.Where(l => l.Effect == e.Key).Select(l => l.Sound)), Cells(world.SweptBy(e.Key)))),
+        List(world.Cells.Where(c => world.IsEnabled(c) != world.StartsEnabled(c)), c => new Switched(c.Q, c.R, world.IsEnabled(c))), World.BeatUnit), LeaveOutDefaults);
+
+    /// <summary>Null if there are none, so it is left out.</summary>
+    private static List<TSave?>? List<T, TSave>(IEnumerable<T> items, Func<T, TSave> save) where TSave : class =>
+        items.Select(i => (TSave?)save(i)).ToList() is { Count: > 0 } list ? list : null;
+
+    private static List<Cell?>? Cells(IEnumerable<Hex> cells) => List(cells, c => new Cell(c.Q, c.R));
 
     /// <summary>
     /// Puts saved items on the grid. Settings out of range are brought within it, and items this version does not know
-    /// are left out. Text that is not a save at all changes nothing.
+    /// are left out. Text that is not a save at all changes nothing. Saves from before they were packed, in ordinary JSON, are read too.
     /// </summary>
     /// <param name="beatUnit">The note every beat was when an older save was made, 8 for an eighth. Emitters take it on as their own, and other times in it are converted.</param>
-    public static void Read(World world, string json, int beatUnit = World.BeatUnit)
+    public static void Read(World world, string save, int beatUnit = World.BeatUnit)
     {
         Grid? grid;
-        try { grid = JsonSerializer.Deserialize<Grid>(json); }
+        try { grid = CompactJson.Read(save).Deserialize<Grid>(); }
         catch (JsonException) { return; }
 
         int unit = grid?.BeatUnit is > 0 and var u ? u : beatUnit;
